@@ -53,6 +53,7 @@ function enableWith(page, { existing = null, storedId = null, subscribeFails = f
       notificationsBlocker = () => "";
       syncEngine.isEnabled = () => true;
       syncEngine.role = () => "read";
+      syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
       syncEngine.api = async (method, path, body) => {
         log.calls.push(`${method} ${path}${body && body.id ? ` ${body.id}` : ""}`);
         if (apiFails && path === "/api/push/subscribe") throw new Error("offline");

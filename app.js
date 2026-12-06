@@ -684,15 +684,15 @@ function applyOwnerVisual(cell, date, info = describeCell(date)) {
     }
     mark.textContent = glyph;
   }
-  let label =`${formatFullDate(date)}, ${ownerLabelText(owner)}`;
+  let label = `${formatFullDate(date)}, ${ownerLabelText(owner)}`;
   if (hasNote) label += `, Notiz: ${state.notes[key]}`;
   if (cell.classList.contains("outside")) label += ", anderer Monat";
   if (cell.classList.contains("today")) label += ", heute";
   cell.setAttribute("aria-label", label);
 }
 
-/** Builds a single day cell, styled but without the interactive listeners (added separately for the live grid). `todayKey` is computed once by the caller building a whole grid (render(), buildCardContent()) instead of per cell. */
-function buildDayCell(date, current, todayKey) {
+/** Builds a single day cell, styled but without the interactive listeners (added separately for the live grid). `todayKey` and `readOnly` are computed once by the caller building a whole grid (render(), buildCardContent()) instead of per cell. */
+function buildDayCell(date, current, todayKey, readOnly) {
   const cell = document.createElement("button");
   cell.className = "day-cell";
   if (!current) {
@@ -706,7 +706,7 @@ function buildDayCell(date, current, todayKey) {
   const { key, hasNote } = info;
   cell.dataset.date = key; // read back by paint-drag tracking, which finds cells via elementFromPoint rather than their own events
   cell.dataset.hasNote = hasNote ? "1" : "";
-  setCellReadOnlyState(cell, isReadOnly());
+  setCellReadOnlyState(cell, readOnly);
   applyOwnerVisual(cell, date, info);
   const num = document.createElement("span");
   num.className = "num";
@@ -753,8 +753,9 @@ function buildCardContent(month) {
   const grid = document.createElement("div");
   grid.className = "day-grid";
   const todayKey = dateKey(new Date());
+  const ro = isReadOnly();
   for (const { date, current } of buildMonthCells(month)) {
-    grid.appendChild(buildDayCell(date, current, todayKey));
+    grid.appendChild(buildDayCell(date, current, todayKey, ro));
   }
   card.appendChild(grid);
 
@@ -814,8 +815,9 @@ function render() {
   grid.innerHTML = "";
   grid.classList.toggle("paint-mode", paintModeActive);
   const todayKey = dateKey(new Date());
+  const ro = isReadOnly();
   for (const { date, current } of buildMonthCells(state.displayedMonth)) {
-    const cell = buildDayCell(date, current, todayKey);
+    const cell = buildDayCell(date, current, todayKey, ro);
 
     cell.addEventListener("pointerdown", (event) => {
       // longPressTimer/longPressFired are shared across all cells; a second
@@ -1091,33 +1093,36 @@ function drawCalendarToCanvas(canvas) {
   });
 }
 
+// Shares the file via the share sheet where possible, else downloads it. A
+// cancelled share sheet means cancel, not "download anyway". Never confirms
+// success; iOS doesn't either.
+async function shareOrDownloadFile(blob, filename, title) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title });
+      return;
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      // Any other rejection is a genuine failure: fall through to the download.
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function shareCalendar() {
   const canvas = document.getElementById("shareCanvas");
   drawCalendarToCanvas(canvas);
 
-  canvas.toBlob(async (blob) => {
-    if (!blob) return;
-    const file = new File([blob], `kalender-${dateKey(state.displayedMonth)}.png`, {
-      type: "image/png",
-    });
-
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: monthTitle(state.displayedMonth) });
-        return;
-      } catch (err) {
-        if (err?.name === "AbortError") return; // user cancelled the share sheet
-      }
-    }
-    // No share sheet, or it failed for another reason: download the image.
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.name;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  canvas.toBlob((blob) => {
+    if (blob) shareOrDownloadFile(blob, `kalender-${dateKey(state.displayedMonth)}.png`, monthTitle(state.displayedMonth));
   }, "image/png");
 }
 
@@ -1140,7 +1145,7 @@ const SYNC_MAX_NAME_LENGTH = 20;
 const SYNC_CONFLICT_DATES_SHOWN = 4;
 
 function isReadOnly() {
-  return syncEngine.isEnabled() && syncEngine.role() === "read";
+  return syncEngine.isReadOnly();
 }
 
 // The app's maps (entries/splitOrder/notes) reshaped as the sync items the
@@ -1388,6 +1393,17 @@ function renderSyncStatus(text, syncedAt) {
   status.replaceChildren(labelEl, " ", valueEl);
 }
 
+const SYNC_HINTS = {
+  viewer: "Du siehst diesen Kalender nur an. Änderungen machen die Eltern.",
+  parent: "Schick dem anderen Elternteil den Einladungslink. Wer ihn verliert, verliert den Zugriff.",
+  local: "Beide Eltern bearbeiten denselben Kalender, Kinder sehen ihn nur an. Ein Konto brauchst du nicht.",
+};
+const DATA_HINTS = {
+  viewer: "Eine Kopie als Datei, zusätzlich zum gemeinsamen Kalender.",
+  parent: "Eine Kopie als Datei, zusätzlich zum gemeinsamen Kalender.",
+  local: "Alles liegt nur auf diesem iPhone. Sichere es, bevor du das Handy wechselst.",
+};
+
 function updateSyncUi() {
   const enabled = syncEngine.isEnabled();
   const readOnly = isReadOnly();
@@ -1396,11 +1412,11 @@ function updateSyncUi() {
   for (const cell of document.querySelectorAll(".day-cell")) setCellReadOnlyState(cell, readOnly);
 
   const statusText = syncNotice || (enabled ? syncStatusText() : "");
-  const syncedAt = enabled && settledSyncState === "idle" ? syncEngine.lastSyncAt() : null;
+  const lastSync = syncEngine.lastSyncAt();
+  const syncedAt = enabled && settledSyncState === "idle" ? lastSync : null;
   const note = document.getElementById("readOnlyNote");
   const hasProblem = enabled && isSyncProblem(settledSyncState);
   // Parents see this line only when something is wrong; the brush bar stays.
-  const lastSync = syncEngine.lastSyncAt();
   const noteText = hasProblem
     ? syncStatusText()
     : readOnly
@@ -1418,17 +1434,11 @@ function updateSyncUi() {
   document.getElementById("syncKeyActions").hidden = !isParent;
   document.getElementById("syncLeaveGroup").hidden = !enabled;
   renderSyncStatus(statusText, syncedAt);
-  document.getElementById("syncHint").textContent = readOnly
-    ? "Du siehst diesen Kalender nur an. Änderungen machen die Eltern."
-    : enabled
-      ? "Schick dem anderen Elternteil den Einladungslink. Wer ihn verliert, verliert den Zugriff."
-      : "Beide Eltern bearbeiten denselben Kalender, Kinder sehen ihn nur an. Ein Konto brauchst du nicht.";
-  document.getElementById("dataHint").textContent = enabled
-    ? "Eine Kopie als Datei, zusätzlich zum gemeinsamen Kalender."
-    : "Alles liegt nur auf diesem iPhone. Sichere es, bevor du das Handy wechselst.";
+  const role = readOnly ? "viewer" : enabled ? "parent" : "local";
+  document.getElementById("syncHint").textContent = SYNC_HINTS[role];
+  document.getElementById("dataHint").textContent = DATA_HINTS[role];
 
-  // A kid's device can't change names, colors or the data: those groups go
-  // instead of showing disabled fields.
+  // A kid's device can't change names, colors or the data.
   for (const { inputId } of SETTINGS_FIELDS) document.getElementById(inputId).disabled = readOnly;
   document.getElementById("personsGroup").hidden = readOnly;
   document.getElementById("backupGroup").hidden = readOnly;
@@ -1636,51 +1646,53 @@ function syncPushHandoversDebounced() {
 
 // Why reminders can't be switched on here, or "" if they can. Shown as the
 // group footer under the disabled switch instead of an alert after a tap.
-const NOT_FROM_HOME_SCREEN = "Öffne die App dafür vom Home-Bildschirm.";
+const NOTIFICATIONS_BLOCKERS = {
+  "no-calendar": "Geht erst mit einem gemeinsamen Kalender.",
+  "not-installed": "Öffne die App dafür vom Home-Bildschirm.",
+  unsupported: "Geht auf diesem iPhone nicht.",
+};
 
 function notificationsBlocker() {
-  if (!syncEngine.isEnabled()) return "Geht erst mit einem gemeinsamen Kalender.";
-  if (!isStandaloneInstall()) return NOT_FROM_HOME_SCREEN;
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "Geht auf diesem iPhone nicht.";
+  if (!syncEngine.isEnabled()) return "no-calendar";
+  if (!isStandaloneInstall()) return "not-installed";
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "unsupported";
   return "";
 }
 
 async function enablePushNotifications() {
-  if (notificationsBlocker()) {
-    updateNotificationsUi();
-    return;
-  }
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") {
-    updateNotificationsUi();
-    await askInfo({ title: "Mitteilungen nicht erlaubt", text: "Du kannst sie in den iPhone-Einstellungen erlauben." });
-    return;
-  }
-  // Two steps that fail for different reasons, so the message names the one
-  // that did: the browser's push subscription, then the backend.
-  let subscription;
   try {
-    const registration = await navigator.serviceWorker.ready;
-    subscription = await subscribeBrowserPush(registration.pushManager);
-  } catch (err) {
-    console.error("Push: browser subscription failed", err);
-    await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Mitteilungen konnten auf diesem iPhone nicht eingerichtet werden." });
+    if (notificationsBlocker()) return;
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      await askInfo({ title: "Mitteilungen nicht erlaubt", text: "Du kannst sie in den iPhone-Einstellungen erlauben." });
+      return;
+    }
+    // Two steps that fail for different reasons, so the message names the one
+    // that did: the browser's push subscription, then the backend.
+    let subscription;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      subscription = await subscribeBrowserPush(registration.pushManager);
+    } catch (err) {
+      console.error("Push: browser subscription failed", err);
+      await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Mitteilungen konnten auf diesem iPhone nicht eingerichtet werden." });
+      return;
+    }
+    try {
+      const { id } = await syncEngine.api("POST", "/api/push/subscribe", { subscription: subscription.toJSON() });
+      localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, id);
+      localStorage.setItem(PUSH_ENABLED_KEY, "1");
+      syncPushHandoversDebounced();
+    } catch (err) {
+      console.error("Push: backend subscribe failed", err);
+      // No half-state: a browser subscription the backend doesn't know about
+      // would only get in the way of the next try.
+      await subscription.unsubscribe().catch(() => {});
+      await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Der Server war nicht erreichbar. Versuch es später noch mal." });
+    }
+  } finally {
     updateNotificationsUi();
-    return;
   }
-  try {
-    const { id } = await syncEngine.api("POST", "/api/push/subscribe", { subscription: subscription.toJSON() });
-    localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, id);
-    localStorage.setItem(PUSH_ENABLED_KEY, "1");
-    syncPushHandoversDebounced();
-  } catch (err) {
-    console.error("Push: backend subscribe failed", err);
-    // No half-state: a browser subscription the backend doesn't know about
-    // would only get in the way of the next try.
-    await subscription.unsubscribe().catch(() => {});
-    await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Der Server war nicht erreichbar. Versuch es später noch mal." });
-  }
-  updateNotificationsUi();
 }
 
 // A subscription left on the device (made with an earlier VAPID key, or by an
@@ -1702,7 +1714,12 @@ async function dropBrowserPushSubscription(pushManager) {
   const old = await pushManager.getSubscription();
   if (!old) return;
   await old.unsubscribe();
-  // Its backend record is useless now; removing it is best-effort.
+  forgetBackendSubscription();
+}
+
+// The backend record is useless once the browser subscription is gone;
+// removing it is best-effort.
+function forgetBackendSubscription() {
   const id = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
   if (id) syncEngine.api("POST", "/api/push/unsubscribe", { id }).catch(() => {});
   localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
@@ -1717,9 +1734,7 @@ async function disablePushNotifications() {
     // Best-effort only -- clearing the local flags below is what actually
     // stops this device from showing the button as enabled.
   }
-  const id = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
-  if (id) syncEngine.api("POST", "/api/push/unsubscribe", { id }).catch(() => {});
-  localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
+  forgetBackendSubscription();
   localStorage.removeItem(PUSH_ENABLED_KEY);
   updateNotificationsUi();
 }
@@ -1731,10 +1746,9 @@ function updateNotificationsUi() {
   toggle.checked = on;
   toggle.disabled = Boolean(blocker);
   const what = "Am Vortag und als Zahl auf dem App-Icon.";
-  document.getElementById("notificationsHint").textContent =
-    blocker === NOT_FROM_HOME_SCREEN
-      ? `${what} ${blocker}`
-      : `${blocker ? `${blocker} ` : ""}${what} Nur vom Home-Bildschirm aus.`;
+  const homeNote = blocker === "not-installed" ? NOTIFICATIONS_BLOCKERS[blocker] : "Nur vom Home-Bildschirm aus.";
+  const prefix = blocker && blocker !== "not-installed" ? `${NOTIFICATIONS_BLOCKERS[blocker]} ` : "";
+  document.getElementById("notificationsHint").textContent = `${prefix}${what} ${homeNote}`;
 }
 
 function populateSettingsForm() {
@@ -1886,28 +1900,7 @@ async function exportBackup() {
     settings: state.settings,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const file = new File([blob], "kinder-kalender-backup.json", { type: "application/json" });
-
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try {
-      // No success alert: iOS never confirms a completed share either.
-      await navigator.share({ files: [file], title: "Apartogether Backup" });
-      return;
-    } catch (err) {
-      // AbortError means the user deliberately cancelled the share sheet:
-      // cancel should mean cancel, not "download anyway".
-      if (err.name === "AbortError") return;
-      // Any other rejection is a genuine failure, fall through to the download link.
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "kinder-kalender-backup.json";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  await shareOrDownloadFile(blob, "kinder-kalender-backup.json", "Apartogether Backup");
 }
 
 function triggerRestore() {
@@ -2033,22 +2026,8 @@ async function shareMonthLink() {
   const url = `${location.origin}${location.pathname}${SHARE_HASH_PREFIX}${encoded}`;
   const title = `Apartogether – ${monthTitle(state.displayedMonth)}`;
 
-  if (navigator.share) {
-    try {
-      await navigator.share({ title, url });
-      return;
-    } catch (err) {
-      // AbortError means the user deliberately cancelled the share sheet:
-      // cancel should mean cancel, not "copy the link anyway".
-      if (err.name === "AbortError") return;
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(url);
-    await askInfo({ title: "Link kopiert", text: "Zum Verschicken in eine Nachricht einfügen." });
-  } catch {
-    await askInfo({ title: "Link kopieren", text: "Halte den Link gedrückt, um ihn zu kopieren.", detail: url });
-  }
+  const outcome = await shareUrl(url, title);
+  if (outcome === "copied") await askInfo({ title: "Link kopiert", text: "Zum Verschicken in eine Nachricht einfügen." });
 }
 
 function parseShareHash() {
@@ -2617,12 +2596,15 @@ function refreshIfDayChanged() {
  * render so the initials are there from the start. */
 function initA11yAids() {
   const input = document.getElementById("a11yAidsInput");
-  input.checked = localStorage.getItem(A11Y_AIDS_STORAGE_KEY) === "1";
-  document.body.classList.toggle("a11y-aids", input.checked);
-  input.addEventListener("change", () => {
-    if (input.checked) localStorage.setItem(A11Y_AIDS_STORAGE_KEY, "1");
+  const apply = (on) => {
+    document.body.classList.toggle("a11y-aids", on);
+    if (on) localStorage.setItem(A11Y_AIDS_STORAGE_KEY, "1");
     else localStorage.removeItem(A11Y_AIDS_STORAGE_KEY);
-    document.body.classList.toggle("a11y-aids", input.checked);
+  };
+  input.checked = localStorage.getItem(A11Y_AIDS_STORAGE_KEY) === "1";
+  apply(input.checked);
+  input.addEventListener("change", () => {
+    apply(input.checked);
     render(); // adds/removes the .owner-mark initials
   });
 }

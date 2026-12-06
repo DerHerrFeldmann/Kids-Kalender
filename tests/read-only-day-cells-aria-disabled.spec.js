@@ -17,6 +17,7 @@ function setReadOnly(page, on) {
   return page.evaluate((on) => {
     syncEngine.isEnabled = () => on;
     syncEngine.role = () => "read";
+    syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
     syncEngine.status = () => ({ state: "idle" });
     syncEngine.lastSyncAt = () => null;
     onSyncStateChange();

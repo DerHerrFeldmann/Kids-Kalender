@@ -19,6 +19,7 @@ for (const id of ["readOnlyNote", "syncStatus"]) {
     await page.evaluate(() => {
       syncEngine.isEnabled = () => true;
       syncEngine.role = () => "read";
+      syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
       syncEngine.status = () => ({ state: "offline" });
       syncEngine.lastSyncAt = () => null;
       onSyncStateChange();

@@ -13,6 +13,7 @@ const setState = (page, state) =>
   page.evaluate((state) => {
     syncEngine.isEnabled = () => true;
     syncEngine.role = () => "write";
+    syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
     syncEngine.status = () => ({ state });
     syncEngine.lastSyncAt = () => null;
     onSyncStateChange();

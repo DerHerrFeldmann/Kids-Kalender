@@ -14,6 +14,7 @@ async function stubSync(page, { role, state, last = null }) {
     ({ role, state, last }) => {
       syncEngine.isEnabled = () => true;
       syncEngine.role = () => role;
+      syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
       syncEngine.status = () => ({ state });
       syncEngine.lastSyncAt = () => last;
       onSyncStateChange();

@@ -247,6 +247,7 @@ test.describe("share", () => {
       await page.evaluate((role) => {
         syncEngine.isEnabled = () => true;
         syncEngine.role = () => role;
+        syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
       }, role);
       await page.click("#shareBtn");
       await page.waitForFunction(() => window.__shared);
@@ -301,6 +302,7 @@ test.describe("note sheet", () => {
     await page.evaluate(() => {
       syncEngine.isEnabled = () => true;
       syncEngine.role = () => "read";
+      syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
       openNoteDialog(new Date(2026, 7, 5));
     });
     await settled(page, "#noteDialog");

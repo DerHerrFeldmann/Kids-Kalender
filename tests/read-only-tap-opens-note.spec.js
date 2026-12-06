@@ -12,6 +12,7 @@ test.beforeEach(async ({ page }) => {
     render();
     syncEngine.isEnabled = () => true;
     syncEngine.role = () => "read";
+    syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
     syncEngine.status = () => ({ state: "idle" });
     syncEngine.lastSyncAt = () => null;
     onSyncStateChange();

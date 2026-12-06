@@ -306,6 +306,10 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     rotateWriteKey: () => rotate("write"),
     isEnabled: () => Boolean(load().key),
     role: () => load().role,
+    isReadOnly: () => {
+      const c = load();
+      return Boolean(c.key) && c.role === "read";
+    },
     readKey: () => load().readKey,
     key: () => load().key,
     lastSyncAt: () => load().lastSyncAt,

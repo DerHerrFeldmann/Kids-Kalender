@@ -26,6 +26,7 @@ function setReadOnly(page) {
   return page.evaluate(() => {
     syncEngine.isEnabled = () => true;
     syncEngine.role = () => "read";
+    syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
     syncEngine.status = () => ({ state: "idle" });
     syncEngine.lastSyncAt = () => "2026-08-12T09:30:00Z";
     onSyncStateChange();
@@ -75,6 +76,7 @@ test.describe("kid device", () => {
     await page.keyboard.press("Escape");
     await page.evaluate(() => {
       syncEngine.role = () => "write";
+      syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
       openNoteDialog(new Date(2026, 7, 5));
     });
     const p = await box(page, "#noteDialog");

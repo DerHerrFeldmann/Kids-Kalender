@@ -17,6 +17,7 @@ test("import dialog mentions the shared calendar when sync is enabled", async ({
   await page.evaluate(() => {
     syncEngine.isEnabled = () => true;
     syncEngine.role = () => "write";
+    syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
   });
   await page.evaluate((p) => (location.hash = `#share=${p}`), payload);
   await expect(page.locator("#importDialogText")).toContainText("Auch im gemeinsamen Kalender für alle mit dem Link.");
