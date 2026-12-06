@@ -1,7 +1,7 @@
 // "Barrierefreiheit-Hilfen": an opt-in, device-local setting that brings back
 // the non-color owner cues (WCAG 1.4.1) the grid shows by default only as
-// fill color — owner initials in day cells and in the share image, a drawn
-// diagonal on shared days, stronger cell borders and secondary text. Default
+// fill color — owner initials in day cells and in the share image (a shared
+// day shows both), stronger cell borders and secondary text. Default
 // OFF (see ownership-conveyed-by-hue-alone.spec.js). Stored under its own
 // localStorage key, never in state.settings, so sync, backup and restore
 // neither carry nor overwrite it. Also covers the automatic OS preferences
@@ -96,8 +96,10 @@ test("ON at 320px with long names: initials for p1/p2/both, clear of the note do
     if (owner === "both") {
       // The dot still sits in the base triangle (below the TL-BR diagonal).
       expect((d.y - c.y) / c.height).toBeGreaterThan((d.x + d.width - c.x) / c.width);
-      // Non-color cue for the split itself: a drawn diagonal.
-      expect(await cell.evaluate((e) => getComputedStyle(e, "::before").backgroundImage)).toMatch(/gradient/);
+      // Migrated (item G): the drawn 2px diagonal rendered heavy and cut
+      // through the day number on the phone; it is gone. The two initials
+      // are the non-color cue for a shared day.
+      expect(await cell.evaluate((e) => getComputedStyle(e, "::before").content)).toBe("none");
     }
   }
   // Stronger separation between cells.
@@ -236,3 +238,42 @@ test("online calendar: a joining device does not inherit the setting, a kids dev
   await parent.context.close();
   await kid.context.close();
 });
+
+// Item G: a shared day is one background layer (base color + hard-stop
+// gradient for the second triangle), with no overlay pseudo-elements at all —
+// neither the removed a11y diagonal line (::before) nor a second stacked
+// triangle (::after) whose antialiased edge could leave a seam. Checked at
+// 3x, plain and with the aids, light and dark.
+for (const scheme of ["light", "dark"]) {
+  test.describe(`shared day at 3x (${scheme})`, () => {
+    test.use({ deviceScaleFactor: 3, colorScheme: scheme, viewport: { width: 390, height: 844 } });
+    for (const aids of [false, true]) {
+      test(`one split layer, no overlay line${aids ? ", both initials" : ""}`, async ({ page }) => {
+        await seed(page, { aids });
+        expect(await page.evaluate(() => devicePixelRatio)).toBe(3);
+        const cell = page.locator(`.day-cell[data-date="${KEYS.both}"]`);
+        const r = await cell.evaluate((e) => ({
+          before: getComputedStyle(e, "::before").content,
+          after: getComputedStyle(e, "::after").content,
+          image: getComputedStyle(e).backgroundImage,
+          color: getComputedStyle(e).backgroundColor,
+          first: e.style.getPropertyValue("--cell-first"),
+        }));
+        expect(r.before).toBe("none");
+        expect(r.after).toBe("none");
+        expect(r.image).toMatch(/^linear-gradient\(to right top, rgba\(0, 0, 0, 0\) 50%, rgb\([^)]+\) 50%\)$/);
+        const probe = await page.evaluate((c) => {
+          const i = document.createElement("i");
+          i.style.color = c;
+          document.body.append(i);
+          const v = getComputedStyle(i).color;
+          i.remove();
+          return v;
+        }, r.first);
+        expect(r.color).toBe(probe);
+        if (aids) await expect(cell.locator(".owner-mark")).toHaveText("MW");
+        else await expect(cell.locator(".owner-mark")).toHaveCount(0);
+      });
+    }
+  });
+}

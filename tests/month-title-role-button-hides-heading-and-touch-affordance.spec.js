@@ -80,7 +80,14 @@ test("the displayed month is exposed as an accessible heading and its tap contro
   // original background/underline/border cues. The control is addressed by
   // id: getByRole(/heute/) would now first match today's day cell
   // ("…, heute"), which has a background and made this pass vacuously.
+  // Migrated in step 5: on the current month "Heute" is disabled and now
+  // deliberately gray (iOS disabled bar item), i.e. *not* tappable-looking.
+  // The affordance is checked where the control actually does something:
+  // on another month.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.click("#nextMonth");
   const tapControlLocator = page.locator("#todayBtn");
+  await page.waitForFunction(() => !document.getElementById("todayBtn").disabled);
   const controlDescription = await tapControlLocator.evaluate((el) => el.outerHTML.slice(0, 120));
   console.log("Tap-back-to-today control:", controlDescription);
 

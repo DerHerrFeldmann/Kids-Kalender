@@ -932,6 +932,9 @@ function refreshChrome() {
   // handover happens to exist right now.
   const handover = findNextHandover(new Date());
   updateAppBadge(handover);
+  // Nothing assigned yet (first launch): no card of empty answers — the tip
+  // card above says what to do.
+  document.getElementById("summaryCard").hidden = Object.keys(state.entries).length === 0;
   const handoverRow = document.getElementById("handoverRow");
   const handoverPlaceholder = document.getElementById("handoverPlaceholder");
   if (handover) {
@@ -988,7 +991,7 @@ function drawCellBackground(ctx, rect, info) {
   ctx.fill();
 }
 
-const CANVAS_FONT_FAMILY = 'ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif';
+const CANVAS_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif';
 
 function canvasFont(weight, size) {
   return `${weight} ${size}px ${CANVAS_FONT_FAMILY}`;
@@ -1013,7 +1016,7 @@ function drawCalendarToCanvas(canvas) {
   ctx.fillRect(0, 0, width, height);
 
   ctx.fillStyle = DARK_INK;
-  ctx.font = canvasFont(800, 46);
+  ctx.font = canvasFont(700, 46);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(monthTitle(state.displayedMonth), width / 2, 42);
@@ -1035,13 +1038,11 @@ function drawCalendarToCanvas(canvas) {
   });
   ctx.textAlign = "center";
 
-  ctx.fillStyle = "#ececf0";
-  ctx.fillRect(0, headerH, width, weekdayH);
+  // Weekday labels as in the app: small gray "Mo Di …" on white, no band.
   ctx.fillStyle = "#5b5b60";
-  ctx.font = canvasFont(700, 20);
+  ctx.font = canvasFont(600, 20);
   WEEKDAY_SYMBOLS.forEach((symbol, i) => {
-    // The shared image keeps its own capitalised band (not part of the app chrome).
-    ctx.fillText(symbol.toUpperCase(), i * cellW + cellW / 2, headerH + weekdayH / 2);
+    ctx.fillText(symbol, i * cellW + cellW / 2, headerH + weekdayH / 2);
   });
 
   cells.forEach(({ date, current }, index) => {
@@ -1655,20 +1656,56 @@ async function enablePushNotifications() {
     await askInfo({ title: "Mitteilungen nicht erlaubt", text: "Du kannst sie in den iPhone-Einstellungen erlauben." });
     return;
   }
+  // Two steps that fail for different reasons, so the message names the one
+  // that did: the browser's push subscription, then the backend.
+  let subscription;
   try {
     const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-    });
+    subscription = await subscribeBrowserPush(registration.pushManager);
+  } catch (err) {
+    console.error("Push: browser subscription failed", err);
+    await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Mitteilungen konnten auf diesem iPhone nicht eingerichtet werden." });
+    updateNotificationsUi();
+    return;
+  }
+  try {
     const { id } = await syncEngine.api("POST", "/api/push/subscribe", { subscription: subscription.toJSON() });
     localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, id);
     localStorage.setItem(PUSH_ENABLED_KEY, "1");
     syncPushHandoversDebounced();
-  } catch {
-    await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Das hat nicht geklappt. Versuch es später noch mal." });
+  } catch (err) {
+    console.error("Push: backend subscribe failed", err);
+    // No half-state: a browser subscription the backend doesn't know about
+    // would only get in the way of the next try.
+    await subscription.unsubscribe().catch(() => {});
+    await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Der Server war nicht erreichbar. Versuch es später noch mal." });
   }
   updateNotificationsUi();
+}
+
+// A subscription left on the device (made with an earlier VAPID key, or by an
+// earlier try) makes subscribe() with the current key throw InvalidStateError,
+// so it is dropped first — and once more if subscribe() still says so.
+async function subscribeBrowserPush(pushManager) {
+  const options = { userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) };
+  await dropBrowserPushSubscription(pushManager);
+  try {
+    return await pushManager.subscribe(options);
+  } catch (err) {
+    if (err?.name !== "InvalidStateError") throw err;
+    await dropBrowserPushSubscription(pushManager);
+    return pushManager.subscribe(options);
+  }
+}
+
+async function dropBrowserPushSubscription(pushManager) {
+  const old = await pushManager.getSubscription();
+  if (!old) return;
+  await old.unsubscribe();
+  // Its backend record is useless now; removing it is best-effort.
+  const id = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
+  if (id) syncEngine.api("POST", "/api/push/unsubscribe", { id }).catch(() => {});
+  localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
 }
 
 async function disablePushNotifications() {
@@ -1803,11 +1840,12 @@ function openNoteDialog(date) {
   readText.textContent = note;
   readText.hidden = !readOnly;
   dialog.querySelector('button[value="save"]').hidden = readOnly;
+  // Reading one line needs no tall sheet: it fits its content.
+  dialog.classList.toggle("sheet-fit", readOnly);
   // Nothing to cancel for a viewer: the only button is "Fertig", on the right.
   const cancelBtn = dialog.querySelector('button[value="cancel"]');
   cancelBtn.textContent = readOnly ? "Fertig" : "Abbrechen";
   cancelBtn.classList.toggle("nav-btn-start", !readOnly);
-  cancelBtn.classList.toggle("nav-btn-end", readOnly);
   // Escape-to-cancel leaves returnValue untouched, so it must be cleared
   // here — otherwise a stale "save" from a previous visit would replay.
   dialog.returnValue = "";

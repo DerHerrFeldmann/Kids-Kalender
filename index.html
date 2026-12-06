@@ -71,8 +71,8 @@
         </button>
       </div>
 
-      <div class="summary-card">
-        <div class="handover-wrap" aria-live="polite">
+      <div class="summary-card" id="summaryCard">
+        <div aria-live="polite">
           <div class="handover-row" id="handoverRow">
             <span class="stat-chip">
               <span class="dot" id="handoverDot"></span>
@@ -124,10 +124,10 @@
   </div>
 
   <dialog id="settingsDialog" class="settings-dialog sheet" aria-labelledby="settingsDialogTitle" tabindex="-1">
-    <form method="dialog" class="settings-form sheet-form">
+    <form method="dialog" class="settings-form">
       <div class="sheet-nav">
         <h2 id="settingsDialogTitle">Einstellungen</h2>
-        <button type="submit" id="settingsDoneBtn" class="primary-btn sheet-done">Fertig</button>
+        <button type="submit" id="settingsDoneBtn" class="primary-btn">Fertig</button>
       </div>
       <div class="sheet-body">
         <section class="group" id="personsGroup" aria-labelledby="personsHeader">
@@ -210,10 +210,10 @@
   <!-- Note: a sheet like Einstellungen. "Sichern" is the first submit in DOM
        order (Enter in the field submits it); the grid puts it on the right. -->
   <dialog id="noteDialog" class="sheet" aria-labelledby="noteDialogTitle" tabindex="-1">
-    <form method="dialog" class="settings-form sheet-form">
+    <form method="dialog" class="settings-form">
       <div class="sheet-nav">
         <h2 id="noteDialogTitle">Notiz</h2>
-        <button type="submit" value="save" class="nav-btn nav-btn-end">Sichern</button>
+        <button type="submit" value="save" class="nav-btn">Sichern</button>
         <button type="submit" value="cancel" class="nav-btn nav-btn-start">Abbrechen</button>
       </div>
       <div class="sheet-body">

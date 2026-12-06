@@ -85,7 +85,9 @@ test("shared image: the note dot on a split day keeps clear of the diagonal", as
   expect(dist).toBeGreaterThanOrEqual(15);
 });
 
-test("shared image: legend and light weekday band", async ({ page }) => {
+// Migrated in step 5: the image's weekday row now matches the app (gray
+// "Mo Di …" in normal case on white, no band) instead of an uppercase band.
+test("shared image: legend and app-style weekday labels", async ({ page }) => {
   await seed(page, {
     entries: { "2026-08-05": "p1", "2026-08-06": "both" },
     settings: { p1Name: "Anna", p2Name: "Ben" },
@@ -97,12 +99,11 @@ test("shared image: legend and light weekday band", async ({ page }) => {
   expect(texts).not.toContain("A");
   expect(texts).not.toContain("AB");
   const rectStyles = calls.filter((c) => c.k === "rect").map((c) => c.style);
-  expect(rectStyles).toContain("#ececf0");
+  expect(rectStyles).not.toContain("#ececf0");
   expect(rectStyles).not.toContain("#3a3a3f");
-  const band = calls.find((c) => c.k === "rect" && c.style === "#ececf0");
-  const wk = calls.find((c) => c.k === "text" && c.text === "MO");
+  expect(texts).not.toContain("MO");
+  const wk = calls.find((c) => c.k === "text" && c.text === "Mo");
   expect(wk.style).toBe("#5b5b60");
-  expect(band).toBeTruthy();
 });
 
 function luminance(rgb) {

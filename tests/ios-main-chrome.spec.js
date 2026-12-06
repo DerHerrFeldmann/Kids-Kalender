@@ -202,11 +202,17 @@ test("'Heute' is a plain tinted text button, disabled on the current month", asy
     return { bg: cs.backgroundColor, color: cs.color, h: e.getBoundingClientRect().height };
   });
   expect(s.bg).toBe("rgba(0, 0, 0, 0)");
-  expect(s.color).toBe(await cssColor(page, "var(--tint)"));
   expect(s.h).toBeGreaterThanOrEqual(44);
+  // Migrated in step 5: disabled bar items turn gray (like iOS), not a faded
+  // tint; still visible, at half opacity. Enabled it is the tint.
+  const dis = await today.evaluate((e) => ({ color: getComputedStyle(e).color, opacity: parseFloat(getComputedStyle(e).opacity) }));
+  expect(dis.color).toBe(await cssColor(page, "var(--muted)"));
+  expect(dis.opacity).toBeGreaterThanOrEqual(0.4);
+  expect(dis.opacity).toBeLessThan(1);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.click("#nextMonth");
   await expect(today).toBeEnabled();
+  expect(await today.evaluate((e) => getComputedStyle(e).color)).toBe(await cssColor(page, "var(--tint)"));
 });
 
 test("segmented control: radiogroup of two 44px radios with a moving thumb", async ({ page }) => {

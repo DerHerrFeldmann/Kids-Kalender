@@ -43,14 +43,16 @@
   --space-4: 16px;
 
   /* Type scale — five steps, no ad-hoc sizes in between. rem on a 17px root
-     (iOS body size) so the steps follow Dynamic Type. */
-  --font-xs: calc(12rem / 17);
+     (iOS body size) so the steps follow Dynamic Type. xs is the iOS footnote
+     (13pt: list headers/footers, weekday labels); xl the large title. */
+  --font-xs: calc(13rem / 17);
   --font-sm: calc(14rem / 17);
   --font-md: calc(16rem / 17);
   --font-lg: calc(20rem / 17);
-  --font-xl: calc(28rem / 17);
+  --font-xl: calc(32rem / 17);
 
-  /* Corner radii — three steps (pills/circles stay 999px/50%). */
+  /* Corner radii — three steps (pills/circles stay 999px/50%): sm for list
+     groups and controls, md for the cards and alerts, lg for the sheet. */
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
@@ -78,7 +80,16 @@
 
   .calendar-card {
     box-shadow: none;
-    border: 1px solid var(--line);
+  }
+
+  /* A dark sheet would melt into the dark page behind it: dim the page
+     more and give the sheet's top edge a hairline. */
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  .sheet {
+    box-shadow: inset 0 0.5px 0 var(--line);
   }
 }
 
@@ -88,6 +99,14 @@
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* Form controls take the page's system font instead of the UA's. */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
 }
 
 input,
@@ -101,7 +120,7 @@ html, body {
   height: 100%;
   margin: 0;
   background: var(--bg);
-  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   overscroll-behavior: none;
   color: var(--ink);
   -webkit-text-size-adjust: 100%;
@@ -117,7 +136,7 @@ html {
 @supports (font: -apple-system-body) {
   html {
     font: -apple-system-body;
-    font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   }
 }
 
@@ -184,9 +203,12 @@ html {
   font-weight: 600;
 }
 
+/* Disabled bar items turn gray, as on iOS, instead of a faded tint that
+   reads as "light blue" rather than "off". */
 .icon-btn:disabled,
 .today-btn:disabled {
-  opacity: 0.3;
+  color: var(--muted);
+  opacity: 0.5;
   pointer-events: none;
 }
 
@@ -350,6 +372,11 @@ main {
   visibility: hidden;
 }
 
+/* A read-only device has no select mode: no line to reserve. */
+body.read-only .title-subtitle {
+  display: none;
+}
+
 .calendar-viewport {
   position: relative;
   overflow: hidden;
@@ -358,7 +385,7 @@ main {
 
 .calendar-card {
   background: var(--card-bg);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: hidden;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.05);
 }
@@ -370,14 +397,21 @@ main {
   width: 100%;
 }
 
-/* Capped by the viewport so "September 2026" still fits beside the chevrons
-   on a 320px phone. */
+/* iOS large title: bold, 32px at 390px; capped by the viewport so
+   "September 2026" still fits beside the chevrons on a 320px phone. */
 .month-title {
-  font-size: min(var(--font-xl), 7.5vw);
+  font-size: min(var(--font-xl), 8.2vw);
   font-weight: 700;
   line-height: 1.2;
+  letter-spacing: 0.01em;
   margin: 0;
   white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  .month-title {
+    font-size: min(var(--font-xl), 7.5vw);
+  }
 }
 
 /* "Mo Di Mi …": small secondary labels on the card itself, no band. */
@@ -444,6 +478,7 @@ main {
   justify-content: center;
   font-size: var(--font-sm);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
   z-index: 2;
 }
@@ -519,24 +554,6 @@ body.a11y-aids .day-cell.both .note-dot {
   bottom: calc(var(--space-1) * 2 + var(--font-xs));
 }
 
-/* The split itself as a drawn line, so a shared day reads as split even when
-   the two fills look alike. "to top right" puts the 50% line exactly on the
-   top-left/bottom-right diagonal; z-index lifts it over the ::after overlay. */
-body.a11y-aids .day-cell.both::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(
-    to top right,
-    transparent calc(50% - 1px),
-    var(--cell-first-ink, var(--p2-ink)) calc(50% - 1px),
-    var(--cell-first-ink, var(--p2-ink)) calc(50% + 1px),
-    transparent calc(50% + 1px)
-  );
-}
-
 .day-cell.outside {
   opacity: var(--outside-opacity);
 }
@@ -579,16 +596,14 @@ body.a11y-aids .day-cell.both::before {
   background: var(--p2-color);
 }
 
+/* Split diagonally in one background layer: the base fill (bottom-left)
+   as the color, the second fill (top-right triangle) as a hard-stop
+   gradient over it. "to top right" puts the 50% line exactly on the
+   top-left/bottom-right diagonal. One layer, so no antialiased seam between
+   two stacked shapes. */
 .day-cell.both {
-  background: var(--cell-first, var(--p2-color));
-}
-
-.day-cell.both::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--cell-second, var(--p1-color));
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  background: linear-gradient(to top right, transparent 50%, var(--cell-second, var(--p1-color)) 50%)
+    var(--cell-first, var(--p2-color));
 }
 
 /* One inset card: the next Wechsel, then the displayed month's nights. */
@@ -608,7 +623,7 @@ body.a11y-aids .day-cell.both::before {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: var(--space-3);
+  column-gap: var(--space-2);
   min-height: 44px;
   padding: var(--space-2) 0;
 }
@@ -626,6 +641,7 @@ body.a11y-aids .day-cell.both::before {
 .summary-detail {
   font-size: var(--font-sm);
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 #handoverDate {
@@ -636,7 +652,7 @@ body.a11y-aids .day-cell.both::before {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  column-gap: var(--space-3);
+  column-gap: var(--space-2);
   margin-left: auto;
 }
 
@@ -647,6 +663,7 @@ body.a11y-aids .day-cell.both::before {
   font-size: var(--font-sm);
   font-weight: 600;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -667,6 +684,15 @@ body.a11y-aids .day-cell.both::before {
 
 #handoverRow .stat-chip {
   color: var(--ink);
+}
+
+/* "Kein Wechsel in Sicht": plain secondary text, not a muted headline. */
+#handoverPlaceholder .stat-chip {
+  font-weight: 400;
+}
+
+.summary-card[hidden] {
+  display: none;
 }
 
 .stat-chip .dot {
@@ -732,7 +758,7 @@ body.a11y-aids .day-cell.both::before {
   width: calc(50% - 2px);
   box-sizing: border-box;
   border: 1px solid var(--segment-edge);
-  border-radius: 8px;
+  border-radius: calc(var(--radius-sm) - 2px);
   background: var(--segment-thumb);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
   transition: transform 200ms ease;
@@ -754,7 +780,7 @@ body.a11y-aids .day-cell.both::before {
   min-height: 44px;
   padding: 0 var(--space-2);
   border: none;
-  border-radius: 8px;
+  border-radius: calc(var(--radius-sm) - 2px);
   background: transparent;
   font-size: var(--font-sm);
   font-weight: 600;
@@ -795,55 +821,20 @@ dialog::backdrop {
 }
 
 .settings-form {
-  padding: var(--space-4);
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
 }
 
 .settings-form h2 {
   margin: 0;
-  font-size: var(--font-lg);
-}
-
-/* Section headings share the small-caps treatment of the person groups so the
-   dialog title is the only large heading. */
-.settings-form h3 {
-  margin: var(--space-2) 0 0;
-  font-size: var(--font-xs);
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.settings-form label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--font-sm);
-  color: var(--muted);
-}
-
-.settings-form input[type="text"] {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--input-border);
-  font-size: var(--font-md);
-  background: var(--card-bg);
-  color: var(--ink);
 }
 
 /* Device-local on/off setting: label left, iOS-style switch right; the
    whole row is the (44px) tap target. */
-.settings-form .switch-row {
-  flex-direction: row;
-  align-items: center;
+.switch-row {
   justify-content: space-between;
-  gap: var(--space-3);
-  min-height: 44px;
-  font-size: var(--font-md);
-  color: var(--ink);
 }
 
 .settings-form input[role="switch"] {
@@ -855,34 +846,22 @@ dialog::backdrop {
   margin: 0;
   border-radius: 999px;
   /* Off track: --input-border keeps >= 3:1 against the dialog (WCAG 1.4.11);
-     the thumb is a gradient so no pseudo-element on <input> is needed. */
-  background: radial-gradient(circle at 15.5px 50%, var(--card-bg) 12.5px, transparent 13px) var(--input-border);
+     on: the tint. The thumb is white in both schemes, as on iOS, and a
+     gradient so no pseudo-element on <input> is needed. */
+  background: radial-gradient(circle at 15.5px 50%, #ffffff 12.5px, transparent 13px) var(--input-border);
   cursor: pointer;
 }
 
 .settings-form input[role="switch"]:checked {
-  background: radial-gradient(circle at 35.5px 50%, var(--card-bg) 12.5px, transparent 13px) var(--ink);
+  background: radial-gradient(circle at 35.5px 50%, #ffffff 12.5px, transparent 13px) var(--tint);
 }
 
+/* List group footer: iOS footnote. */
 .settings-hint {
   margin: 0;
   font-size: var(--font-xs);
   color: var(--muted);
-  line-height: 1.4;
-}
-
-.primary-btn {
-  appearance: none;
-  -webkit-appearance: none;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: var(--space-3);
-  min-height: 44px;
-  font-size: var(--font-md);
-  font-weight: 600;
-  font-family: inherit;
-  background: var(--ink);
-  color: var(--card-bg);
+  line-height: 1.35;
 }
 
 .visually-hidden {
@@ -1089,7 +1068,7 @@ dialog::backdrop {
   height: 92dvh;
   max-height: 92dvh;
   margin: auto auto 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   /* Grouped page background; the group cards are --card-bg. */
   background: var(--bg);
   overflow: hidden;
@@ -1105,6 +1084,16 @@ dialog::backdrop {
   animation: backdrop-in 350ms ease;
 }
 
+/* A kid reading a note: the sheet is as tall as its content. */
+.sheet.sheet-fit {
+  /* fit-content, not auto: a modal dialog is inset 0, so auto stretches. */
+  height: fit-content;
+}
+
+.sheet-fit .sheet-body {
+  flex: none;
+}
+
 @keyframes sheet-up {
   from {
     transform: translateY(100%);
@@ -1115,13 +1104,6 @@ dialog::backdrop {
   from {
     opacity: 0;
   }
-}
-
-.sheet .settings-form {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  gap: 0;
 }
 
 /* Title centred, "Fertig" top right; the empty first column balances it. */
@@ -1141,8 +1123,11 @@ dialog::backdrop {
   font-weight: 600;
 }
 
-.sheet-nav .sheet-done,
+/* Nav bar text buttons: "Fertig"/"Sichern" bold, "Abbrechen" regular. */
+.primary-btn,
 .nav-btn {
+  appearance: none;
+  -webkit-appearance: none;
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
@@ -1184,13 +1169,12 @@ dialog::backdrop {
   margin-top: calc(var(--space-2) * 3);
 }
 
-.sheet .group-header {
+.group-header {
   margin: 0 0 var(--space-2);
   padding: 0 var(--space-4);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
+  line-height: 1.3;
   font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
   color: var(--muted);
 }
 
@@ -1214,10 +1198,9 @@ dialog::backdrop {
   z-index: 2;
 }
 
-.sheet .group-footer {
+.group-footer {
   margin: var(--space-2) 0 0;
   padding: 0 var(--space-4);
-  font-size: var(--font-sm);
 }
 
 .group-footer:empty {
@@ -1260,6 +1243,7 @@ dialog::backdrop {
   margin-left: auto;
   text-align: right;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .row-btn {
@@ -1337,6 +1321,7 @@ dialog::backdrop {
 
 .sheet .row input[type="text"] {
   flex: 1;
+  color: var(--ink);
   min-width: 0;
   min-height: 44px;
   padding: 0;
@@ -1474,6 +1459,7 @@ body.a11y-aids .day-cell {
   text-align: center;
   font-size: var(--font-sm);
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 body.read-only .readonly-note {
