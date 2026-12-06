@@ -79,13 +79,14 @@ test("stats row does not shift when the handover chip has nothing to show", asyn
     "sanity check: expected the seeded handover to make #handoverRow visible"
   );
 
-  // Case 2: an empty owner map has no assigned owners anywhere, so
-  // findNextHandover() finds nothing and #handoverRow collapses.
-  const withoutHandover = await seedAndMeasure(page, {});
+  // Case 2: only today is assigned, so findNextHandover() finds nothing
+  // ahead and #handoverRow collapses. (Not an empty map: with 0/0 nights
+  // the stats row is hidden on purpose and has no position to compare.)
+  const withoutHandover = await seedAndMeasure(page, { [dateKeys.today]: "p1" });
   assert.equal(
     withoutHandover.handoverDisplay,
     "none",
-    "sanity check: expected an empty calendar to have no upcoming handover, hiding #handoverRow"
+    "sanity check: expected a calendar with nothing ahead of today to have no upcoming handover, hiding #handoverRow"
   );
 
   console.log(

@@ -3,13 +3,20 @@
   --card-bg: #ffffff;
   --ink: #1c1c1e;
   --muted: #595960;
-  --weekday-bg: #ececf0;
   --weekend-bg: #f8f8fa;
   --weekday-fg: #5b5b60;
   --line: rgba(0, 0, 0, 0.1);
   /* Boundary of text inputs: >= 3:1 against the dialog background (WCAG 1.4.11). */
   --input-border: #8a8a8e;
   --chip-bg: #e9e9ec;
+  /* Interactive text (Heute, Auswählen/Fertig, chevrons, undo, tip close).
+     iOS systemBlue (#007AFF) is only ~3.7:1 on --bg, so light mode uses a
+     darker blue that clears 4.5:1; dark mode is systemBlue dark as is. */
+  --tint: #0066cc;
+  /* Segmented control thumb; its edge keeps >= 3:1 against the --chip-bg
+     track so the selected segment is visible beyond hue (WCAG 1.4.11). */
+  --segment-thumb: #ffffff;
+  --segment-edge: #6e6e73;
   --p1-color: #a3cf8f;
   --p2-color: #f7dd86;
   --outside-opacity: 0.7;
@@ -55,12 +62,14 @@
     --card-bg: #1c1c1e;
     --ink: #f2f2f7;
     --muted: #9a9aa0;
-    --weekday-bg: #101012;
     --weekend-bg: #17171a;
     --weekday-fg: #9a9aa0;
     --line: rgba(255, 255, 255, 0.14);
     --input-border: #7c7c80;
     --chip-bg: #2c2c2e;
+    --tint: #0a84ff;
+    --segment-thumb: #5a5a5e;
+    --segment-edge: #8e8e93;
     --danger: #ff453a;
     --danger-ink: #1c1c1e;
     --line-strong: rgba(255, 255, 255, 0.5);
@@ -119,30 +128,19 @@ html {
   padding-top: env(safe-area-inset-top);
 }
 
+/* iOS navigation bar: settings left; Auswählen/Fertig and share right. The
+   side padding puts the icon glyphs on the usual ~16-20px screen margin. */
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-1) var(--space-2);
   touch-action: manipulation;
-}
-
-.month-nav {
-  display: flex;
-  gap: var(--space-1);
 }
 
 .topbar-end {
   display: flex;
-  gap: var(--space-1);
-}
-
-/* The six 44px touch targets plus "Heute" need ~345px; trim the side padding
-   so the bar fits 360px phones instead of scrolling sideways. */
-@media (max-width: 380px) {
-  .topbar {
-    padding-inline: var(--space-2);
-  }
+  align-items: center;
 }
 
 .icon-btn {
@@ -161,22 +159,29 @@ html {
   border-radius: var(--radius-sm);
 }
 
-/* Seven controls at 44px overflow a 320px viewport (WCAG 1.4.10). */
-@media (max-width: 340px) {
-  .month-nav,
-  .topbar-end {
-    gap: 0;
-  }
-
-  .icon-btn {
-    min-width: 38px;
-  }
+.icon-btn.tinted {
+  color: var(--tint);
 }
 
-.icon-btn.active {
-  background: var(--ink);
-  color: var(--bg);
-  border: 1px solid var(--ink);
+/* Plain tinted text buttons, as in an iOS navigation bar / toolbar. */
+.bar-text-btn,
+.today-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: var(--font-md);
+  color: var(--tint);
+  padding: 0 var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+}
+
+/* "Fertig" (select mode on) is bold, like iOS "Done". */
+.bar-text-btn.active {
+  font-weight: 600;
 }
 
 .icon-btn:disabled,
@@ -185,48 +190,66 @@ html {
   pointer-events: none;
 }
 
-.hint {
-  margin: 0 0 var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--chip-bg);
-  color: var(--ink);
-  font-size: var(--font-xs);
-  text-align: center;
-  border-radius: var(--radius-sm);
+/* First-run tip below the calendar card. */
+.tip-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-1) var(--space-3) var(--space-4);
+  background: var(--card-bg);
+  border-radius: var(--radius-md);
 }
 
-/* Unlike #paintModeHint (above the card), this one sits below it. */
-#notesHint {
-  margin: var(--space-3) 0 0;
+.tip-card[hidden] {
+  display: none;
+}
+
+.tip-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.tip-title,
+.tip-text {
+  margin: 0;
+  font-size: var(--font-sm);
+  line-height: 1.35;
+}
+
+.tip-title {
+  font-weight: 700;
+}
+
+.tip-text {
+  color: var(--muted);
 }
 
 .notes-hint-dismiss {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: var(--space-2);
   background: none;
   border: none;
   appearance: none;
   -webkit-appearance: none;
-  font-family: inherit;
-  font-size: var(--font-xs);
-  font-weight: 600;
-  text-decoration: underline;
-  color: var(--ink);
-  padding: var(--space-2) var(--space-3);
-  min-height: 44px;
-  /* Keep the 44px tap target but out of the line box, so the hint stays as
-     tall as its text. */
-  margin-block: -16px;
+  color: var(--tint);
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  /* The 44px target overlaps the card padding instead of making it taller. */
+  margin-block: calc(-1 * var(--space-3));
 }
 
-.icon-btn.active:active {
-  background: var(--ink);
+.notes-hint-dismiss svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.5;
 }
 
-.icon-btn:active,
-.brush-btn:active {
+.icon-btn:active {
   background: var(--chip-bg);
   transform: scale(0.96);
 }
@@ -234,6 +257,8 @@ html {
 .primary-btn:active,
 .secondary-btn:active,
 .today-btn:active,
+.bar-text-btn:active,
+.brush-btn:active,
 .text-btn:active,
 .notes-hint-dismiss:active {
   opacity: 0.7;
@@ -254,6 +279,7 @@ html {
 .settings-form input:focus-visible,
 .text-btn:focus-visible,
 .notes-hint-dismiss:focus-visible,
+.bar-text-btn:focus-visible,
 .today-btn:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
@@ -292,7 +318,38 @@ main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* Large left-aligned title with the month chevrons on its right, and the
+   select-mode subtitle on a full-width line below both. */
+.title-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: 0 0 var(--space-2);
+}
+
+.month-nav {
+  display: flex;
+  /* The glyphs, not the 44px tap targets, line up with the card's edge. */
+  margin-right: calc(-1 * var(--space-2));
+}
+
+/* Select-mode hint as a one-line subtitle. Its line is reserved while
+   hidden, so toggling the mode never moves the grid. */
+.title-subtitle {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.title-subtitle[hidden] {
+  display: block;
+  visibility: hidden;
 }
 
 .calendar-viewport {
@@ -305,7 +362,7 @@ main {
   background: var(--card-bg);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.05);
 }
 
 .calendar-card--peek {
@@ -315,46 +372,28 @@ main {
   width: 100%;
 }
 
+/* Capped by the viewport so "September 2026" still fits beside the chevrons
+   on a 320px phone. */
 .month-title {
-  text-align: center;
-  font-size: var(--font-xl);
-  font-weight: 800;
-  letter-spacing: 0.5px;
+  font-size: min(var(--font-xl), 7.5vw);
+  font-weight: 700;
+  line-height: 1.2;
   margin: 0;
-  padding: var(--space-4) 0 var(--space-3);
+  white-space: nowrap;
 }
 
-/* "Heute" pill: jumps back to the month containing today. Disabled (and
-   visually faded, like .icon-btn:disabled) while that month is already
-   displayed, so it never renders as a no-op tap target. */
-.today-btn {
-  appearance: none;
-  -webkit-appearance: none;
-  border: none;
-  background: var(--chip-bg);
-  color: var(--ink);
-  font-family: inherit;
-  font-size: var(--font-sm);
-  font-weight: 600;
-  padding: var(--space-2) var(--space-3);
-  min-height: 44px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
+/* "Mo Di Mi …": small secondary labels on the card itself, no band. */
 .weekday-row {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  background: var(--weekday-bg);
 }
 
 .weekday-row span {
   text-align: center;
   color: var(--weekday-fg);
-  font-weight: 700;
+  font-weight: 600;
   font-size: var(--font-xs);
-  padding: var(--space-2) 0;
-  letter-spacing: 0.5px;
+  padding: var(--space-2) 0 var(--space-1);
 }
 
 .day-grid {
@@ -554,18 +593,53 @@ body.a11y-aids .day-cell.both::before {
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
-.handover-row {
-  display: flex;
-  justify-content: center;
-  padding: var(--space-3) 0 0;
+/* One inset card: the next Wechsel, then the displayed month's nights. */
+.summary-card {
+  margin-top: var(--space-3);
+  padding: 0 var(--space-4);
+  background: var(--card-bg);
+  border-radius: var(--radius-md);
 }
 
+/* #handoverRow and #handoverPlaceholder are mutually exclusive (exactly one
+   is shown at a time) but share the same box model, so whichever one is
+   visible reserves the same height — the stats line below never shifts
+   depending on whether a Wechsel currently exists. */
+.handover-row,
 .stats-row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  justify-content: center;
-  padding: var(--space-3) 0 var(--space-1);
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+}
+
+.stats-row {
+  border-top: 0.5px solid var(--line);
+}
+
+.stats-row[hidden] {
+  display: none;
+}
+
+/* Secondary text at the end of a line (date of the Wechsel) or its start
+   (the stats' period). */
+.summary-detail {
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+
+#handoverDate {
+  margin-left: auto;
+}
+
+.stat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: var(--space-3);
+  margin-left: auto;
 }
 
 .stat-chip {
@@ -579,90 +653,128 @@ body.a11y-aids .day-cell.both::before {
 }
 
 /* Long names would push a nowrap chip past the viewport: let the text wrap
-   (centred) only when the line really doesn't fit. */
+   only when the line really doesn't fit. */
 @media (max-width: 400px) {
   .stat-chip {
     white-space: normal;
-    text-align: center;
   }
 }
 
-/* The handover line is the app's headline answer ("who has the kids next");
-   the counts below it are a secondary footnote. Promote it so it doesn't
-   read as just another muted chip. */
-#handoverRow .stat-chip {
-  font-size: var(--font-md);
-  color: var(--ink);
-}
-
-/* #handoverRow and #handoverPlaceholder are mutually exclusive (exactly one
-   is shown at a time) but share the same box model, so whichever one is
-   visible reserves the same height — the stats row below never shifts
-   depending on whether a handover currently exists. */
+/* The Wechsel line is the app's headline answer ("who has the kids next");
+   the counts below it are a secondary footnote. */
+#handoverRow .stat-chip,
 #handoverPlaceholder .stat-chip {
   font-size: var(--font-md);
 }
 
+#handoverRow .stat-chip {
+  color: var(--ink);
+}
+
 .stat-chip .dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   display: inline-block;
 }
 
+/* iOS toolbar: Heute | segmented person control | undo. The status line
+   (#readOnlyNote) gets a row of its own above, or — on a read-only device,
+   where there is nothing to select or undo — takes the centre. */
 .brush-bar {
-  display: flex;
-  flex-wrap: wrap;
-  padding: var(--space-4);
-  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) minmax(0, 260px) minmax(64px, 1fr);
+  grid-template-areas:
+    "note note note"
+    "today seg undo";
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
   position: sticky;
   bottom: 0;
-  background: var(--bg);
   z-index: 1;
+  border-top: 0.5px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
 }
 
+#todayBtn {
+  grid-area: today;
+  justify-self: start;
+  margin-left: calc(-1 * var(--space-2));
+}
+
+#undoBtn {
+  grid-area: undo;
+  justify-self: end;
+  margin-right: calc(-1 * var(--space-2));
+}
+
+/* Segmented control: a gray track with a moving thumb behind the selected
+   radio (see data-active, set in updateBrushActiveStyles()). */
 .brush-group {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-3);
-  max-width: 100%;
+  grid-area: seg;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 2px;
+  background: var(--chip-bg);
+  border-radius: var(--radius-sm);
+}
+
+.brush-group::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  box-sizing: border-box;
+  border: 1px solid var(--segment-edge);
+  border-radius: 8px;
+  background: var(--segment-thumb);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  transition: transform 200ms ease;
+}
+
+.brush-group[data-active="p2"]::before {
+  transform: translateX(100%);
 }
 
 .brush-btn {
   appearance: none;
   -webkit-appearance: none;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  border: 2px solid transparent;
-  background: transparent;
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-4);
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
   min-height: 44px;
-  font-size: var(--font-md);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-size: var(--font-sm);
   font-weight: 600;
   color: var(--ink);
   font-family: inherit;
 }
 
-.brush-btn[aria-checked="true"] {
-  border-color: var(--ink);
-}
-
-.brush-btn {
-  max-width: 100%;
-}
-
 .brush-btn span:last-child {
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brush-btn .dot {
-  width: 14px;
-  height: 14px;
+  flex: none;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   display: inline-block;
 }
@@ -899,9 +1011,12 @@ body.a11y-aids .day-cell {
 /* "Bewegung reduzieren": the month slide is skipped in app.js
    (prefersReducedMotion()); this drops the press-scale as well. */
 @media (prefers-reduced-motion: reduce) {
-  .icon-btn:active,
-  .brush-btn:active {
+  .icon-btn:active {
     transform: none;
+  }
+
+  .brush-group::before {
+    transition: none;
   }
 }
 
@@ -953,15 +1068,19 @@ body.a11y-aids .day-cell {
   }
 }
 
-/* A device opened with a read-only link: the brush bar has nothing to do
-   there, so it gives way to a one-line status. */
+/* Parents: a sync problem, on its own line above the toolbar row. A device
+   opened with a read-only link: "Nur ansehen · Stand …" in the centre. */
 .readonly-note {
-  margin: 0;
-  flex-basis: 100%;
-  width: 100%;
+  grid-area: note;
+  margin: 0 0 var(--space-2);
   text-align: center;
   font-size: var(--font-sm);
   color: var(--muted);
+}
+
+body.read-only .readonly-note {
+  grid-area: seg;
+  margin: 0;
 }
 
 /* Live regions must stay in the accessibility tree to be announced, so when

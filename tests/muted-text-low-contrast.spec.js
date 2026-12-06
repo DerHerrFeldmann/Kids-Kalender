@@ -50,15 +50,24 @@ function contrastRatio(colorA, colorB) {
 
 const WCAG_AA_NORMAL_TEXT = 4.5;
 
+// The stats now sit in the inset .summary-card and are hidden when nobody
+// has a night in the month, so seed one night and measure against the card
+// the chips are actually drawn on.
 test("muted stat-chip totals stay readable against the page background", async ({ page }) => {
   await page.goto("/index.html");
+  await page.evaluate(() => {
+    const d = new Date();
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+    localStorage.setItem("kk.entries", JSON.stringify({ [key]: "p1" }));
+  });
+  await page.reload();
   await page.waitForSelector(".stats-row .stat-chip");
 
   const { chipColor, pageBg } = await page.evaluate(() => {
     const chip = document.querySelector(".stats-row .stat-chip");
     return {
       chipColor: window.getComputedStyle(chip).color,
-      pageBg: window.getComputedStyle(document.body).backgroundColor,
+      pageBg: window.getComputedStyle(chip.closest(".summary-card")).backgroundColor,
     };
   });
 

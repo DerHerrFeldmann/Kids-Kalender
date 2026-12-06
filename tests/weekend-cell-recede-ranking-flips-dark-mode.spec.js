@@ -89,48 +89,33 @@ async function readSurfaceColors(page, scheme) {
   await expect(weekendCell).not.toHaveClass(/\b(p1|p2|both)\b/);
 
   const weekendBg = await weekendCell.evaluate((cell) => window.getComputedStyle(cell).backgroundColor);
-  const weekdayBandBg = await page
-    .locator(".weekday-row")
-    .evaluate((row) => window.getComputedStyle(row).backgroundColor);
   const cardBg = await page
     .locator(".calendar-card")
     .first()
     .evaluate((card) => window.getComputedStyle(card).backgroundColor);
 
-  return { weekendBg, weekdayBandBg, cardBg };
+  return { weekendBg, cardBg };
 }
 
+// Migrated: the weekday band this ranking was measured against is gone
+// (iOS-style "Mo Di Mi" line on the card). The intent — weekends recede the
+// same way in both themes, never into a pure-black hole in dark mode — is
+// now pinned against the card itself: an unpainted weekend cell is one small
+// step darker than the card in light AND dark mode.
 test("weekend cells and the weekday band keep the same relative recede depth in light and dark mode", async ({
   page,
 }) => {
   const light = await readSurfaceColors(page, "light");
   const dark = await readSurfaceColors(page, "dark");
 
-  const lightWeekendLum = relativeLuminance(parseRgb(light.weekendBg));
-  const lightBandLum = relativeLuminance(parseRgb(light.weekdayBandBg));
-  const darkWeekendLum = relativeLuminance(parseRgb(dark.weekendBg));
-  const darkBandLum = relativeLuminance(parseRgb(dark.weekdayBandBg));
+  const lum = (c) => relativeLuminance(parseRgb(c));
+  console.log("light mode:", light, "dark mode:", dark);
 
-  console.log("light mode:", light, "weekendLum:", lightWeekendLum, "bandLum:", lightBandLum);
-  console.log("dark mode:", dark, "weekendLum:", darkWeekendLum, "bandLum:", darkBandLum);
-
-  // Baseline sanity check on light mode: the weekday band is the deeper
-  // (darker) recede step, weekend cells are the lighter/weaker one.
-  assert.ok(
-    lightBandLum < lightWeekendLum,
-    `expected the weekday band to recede more than weekend cells in light mode ` +
-      `(bandBg=${light.weekdayBandBg}, weekendBg=${light.weekendBg})`
-  );
-
-  // The actual bug: in dark mode weekend cells reuse pure-black --bg and
-  // become the DEEPEST recede step, flipping the band/weekend ordering
-  // established in light mode.
-  assert.ok(
-    darkBandLum < darkWeekendLum,
-    `BUG: weekend cells recede MORE than the weekday band in dark mode ` +
-      `(weekendBg=${dark.weekendBg}, bandBg=${dark.weekdayBandBg}), the opposite of the light-mode ` +
-      `ordering (weekendBg=${light.weekendBg} lighter than bandBg=${light.weekdayBandBg}). ` +
-      "Weekend cells reuse pure-black --bg instead of their own token, so they invert from the " +
-      "weakest recede step in light mode to the strongest (pure black) in dark mode."
-  );
+  for (const [scheme, c] of [["light", light], ["dark", dark]]) {
+    const weekend = lum(c.weekendBg);
+    const card = lum(c.cardBg);
+    assert.ok(weekend < card, `${scheme}: weekend ${c.weekendBg} should recede (darker) against card ${c.cardBg}`);
+    const ratio = (card + 0.05) / (weekend + 0.05);
+    assert.ok(ratio < 1.25, `${scheme}: weekend recede step ${ratio.toFixed(2)}:1 is not subtle`);
+  }
 });

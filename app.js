@@ -1,4 +1,4 @@
-const WEEKDAY_SYMBOLS = ["MO", "DI", "MI", "DO", "FR", "SA", "SO"];
+const WEEKDAY_SYMBOLS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const LOCALE = "de-DE";
 
 // Mirrors --outside-opacity from styles.css, which the DOM grid applies
@@ -97,7 +97,7 @@ function cancelPendingLongPress() {
   }
 }
 
-// Whether the "Mehrfachauswahl" toggle is on; while it is, day-cell drags
+// Whether the "Auswählen" (select mode) toggle is on; while it is, day-cell drags
 // paint instead of the viewport treating horizontal motion as a month swipe.
 let paintModeActive = false;
 // Set for the duration of one pointer press-and-maybe-drag in paint mode.
@@ -213,10 +213,20 @@ function buildMonthCells(displayedMonth) {
   return cells;
 }
 
+/** "August 2026" — the large title, and also used mid-sentence (import/share dialogs, share image). */
 function monthTitle(date) {
-  const monthName = date.toLocaleString(LOCALE, { month: "long" }).toUpperCase();
-  const yy = String(date.getFullYear()).slice(-2);
-  return `${monthName} ${yy}`;
+  return `${date.toLocaleString(LOCALE, { month: "long" })} ${date.getFullYear()}`;
+}
+
+function formatDays(n) {
+  return n === 1 ? "1 Tag" : `${n} Tage`;
+}
+
+/** How far away the next Wechsel is ("morgen", "in 3 Tagen"). findNextHandover() starts at tomorrow, so "heute" never occurs. */
+function relativeDayText(date) {
+  const now = new Date();
+  const days = Math.round((date - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  return days === 1 ? "morgen" : `in ${days} Tagen`;
 }
 
 const COMBINE_TABLE = {
@@ -604,8 +614,9 @@ function updateBrushActiveStyles() {
     const selected = state.activeBrush === brush;
     btn.setAttribute("aria-checked", selected ? "true" : "false");
     btn.tabIndex = selected ? 0 : -1;
-    btn.style.background = selected ? `${colorOf(brush)}33` : "";
   }
+  // Moves the segmented control's thumb (.brush-group::before).
+  document.querySelector(".brush-group").dataset.active = state.activeBrush;
 }
 
 /** Textual equivalent of an owner's color, for aria-label — the color/split is otherwise the only cue for who has the child that day. */
@@ -733,11 +744,6 @@ function fillWeekdayRow(container) {
 function buildCardContent(month) {
   const card = document.createElement("div");
   card.className = "calendar-card";
-
-  const title = document.createElement("h1");
-  title.className = "month-title";
-  title.textContent = monthTitle(month);
-  card.appendChild(title);
 
   const weekdayRow = document.createElement("div");
   weekdayRow.className = "weekday-row";
@@ -934,20 +940,26 @@ function refreshChrome() {
     handoverRow.style.display = "";
     handoverPlaceholder.style.display = "none";
     document.getElementById("handoverDot").style.background = color;
-    const handoverDate = handover.date.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
-    document.getElementById("handoverLabel").textContent = `Wechsel zu ${name} am ${handoverDate}`;
+    document.getElementById("handoverLabel").textContent = `Wechsel zu ${name} ${relativeDayText(handover.date)}`;
+    document.getElementById("handoverDate").textContent = handover.date.toLocaleDateString(LOCALE, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
   } else {
     handoverRow.style.display = "none";
     handoverPlaceholder.style.display = "";
   }
 
-  // The displayed month is already spelled out in #monthTitle right above
-  // this row, so repeating it verbatim in every chip just adds redundant,
-  // wrap-prone text — each chip only needs to state its own name/count.
+  // The row names its period once ("Nächte im August"), so each chip only
+  // needs name and count; a month nobody has a night in has nothing to say.
   const stats = monthStats(state.displayedMonth);
+  document.querySelector(".stats-row").hidden = stats.p1 === 0 && stats.p2 === 0;
+  document.getElementById("statsPeriod").textContent =
+    `Nächte im ${state.displayedMonth.toLocaleString(LOCALE, { month: "long" })}`;
   for (const brush of ["p1", "p2"]) {
     document.getElementById(`${brush}StatDot`).style.background = colorOf(brush);
-    document.getElementById(`${brush}StatLabel`).textContent = `${nameOf(brush)} ${formatNights(stats[brush])} Nächte`;
+    document.getElementById(`${brush}StatLabel`).textContent = `${nameOf(brush)} ${formatNights(stats[brush])}`;
     document.getElementById(`${brush}Label`).textContent = nameOf(brush);
     document.getElementById(`${brush}Dot`).style.background = colorOf(brush);
   }
@@ -1032,7 +1044,8 @@ function drawCalendarToCanvas(canvas) {
   ctx.fillStyle = "#5b5b60";
   ctx.font = canvasFont(700, 20);
   WEEKDAY_SYMBOLS.forEach((symbol, i) => {
-    ctx.fillText(symbol, i * cellW + cellW / 2, headerH + weekdayH / 2);
+    // The shared image keeps its own capitalised band (not part of the app chrome).
+    ctx.fillText(symbol.toUpperCase(), i * cellW + cellW / 2, headerH + weekdayH / 2);
   });
 
   cells.forEach(({ date, current }, index) => {
@@ -1746,8 +1759,8 @@ async function exportBackup() {
 
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
+      // No success alert: iOS never confirms a completed share either.
       await navigator.share({ files: [file], title: "Apartogether Backup" });
-      window.alert("Sicherung gesendet.");
       return;
     } catch (err) {
       // AbortError means the user deliberately cancelled the share sheet:
@@ -1764,7 +1777,6 @@ async function exportBackup() {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-  window.alert("Sicherung gespeichert.");
 }
 
 function triggerRestore() {
@@ -1979,7 +1991,7 @@ function handleIncomingShare() {
   const monthLabel = monthTitle(new Date(payload.y, payload.m - 1, 1));
   const dayCount = Object.keys(asPlainObjectOrFallback(payload.entries, {})).length;
   document.getElementById("importDialogText").textContent =
-    `Termine für ${monthLabel} übernehmen (${dayCount} Tag(e))? Bestehende Einträge in diesem Monat werden dabei ersetzt.${
+    `${monthLabel} übernehmen (${formatDays(dayCount)})? Bestehende Einträge in diesem Monat werden dabei ersetzt.${
       syncEngine.isEnabled() ? " Auch im Online-Kalender für alle mit dem Link." : ""
     }`;
   const dialog = document.getElementById("importDialog");
@@ -2506,6 +2518,8 @@ function init() {
     const btn = document.getElementById("paintModeBtn");
     btn.classList.toggle("active", paintModeActive);
     btn.setAttribute("aria-pressed", String(paintModeActive));
+    // The aria-label stays "Mehrere Tage auswählen"; aria-pressed carries the state.
+    btn.textContent = paintModeActive ? "Fertig" : "Auswählen";
     document.getElementById("dayGrid").classList.toggle("paint-mode", paintModeActive);
     document.getElementById("paintModeHint").hidden = !paintModeActive;
   });

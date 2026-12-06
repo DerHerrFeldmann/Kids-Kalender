@@ -88,49 +88,38 @@ test("selected brush button exposes an ARIA state and meets 3:1 non-text contras
   // --- Part 2: the selected state's visual indicator must clear 3:1 -----
   // (WCAG 1.4.11 non-text contrast, since color/border is the state cue).
   // Re-select Papa so we test against a clean, freshly-applied selected style.
+  // Reduced motion: the segmented thumb then moves without its 200ms
+  // transition, so its position can be read right after the click.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await p1Brush.click();
 
-  const contrastInfo = await p1Brush.evaluate((el) => {
-    function effectiveBackground(node) {
-      let cur = node;
-      while (cur) {
-        const bg = window.getComputedStyle(cur).backgroundColor;
-        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        if (m) {
-          const alpha = m[4] === undefined ? 1 : parseFloat(m[4]);
-          if (alpha > 0) {
-            return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
-          }
-        }
-        cur = cur.parentElement;
-      }
-      return [255, 255, 255];
-    }
-
-    const cs = window.getComputedStyle(el);
-    const borderMatch = cs.borderTopColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    const borderColor = borderMatch
-      ? [parseInt(borderMatch[1], 10), parseInt(borderMatch[2], 10), parseInt(borderMatch[3], 10)]
-      : null;
-    const outlineMatch = cs.outlineColor && cs.outlineColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    const outlineWidth = parseFloat(cs.outlineWidth) || 0;
-    // outline-width can report a non-zero used value even when outline-style
-    // is "none" (in which case nothing is actually painted) - only count the
-    // outline as a real, visible indicator when its style renders something.
-    const outlineRenders = outlineWidth > 0 && cs.outlineStyle && cs.outlineStyle !== "none";
-    const outlineColor =
-      outlineRenders && outlineMatch
-        ? [parseInt(outlineMatch[1], 10), parseInt(outlineMatch[2], 10), parseInt(outlineMatch[3], 10)]
-        : null;
-
+  // Migrated with the segmented control: the selected-state cue is no longer
+  // a border on the button itself but the moving thumb (.brush-group::before)
+  // behind it. Measure the thumb's edge against the track it sits on, and
+  // check the thumb really sits behind the selected button. (Reading the
+  // button's own border would now pass vacuously: border-style is none.)
+  const contrastInfo = await page.evaluate(() => {
+    const parse = (c) => {
+      const m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      return m ? [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)] : null;
+    };
+    const group = document.querySelector(".brush-group");
+    const thumb = window.getComputedStyle(group, "::before");
+    const gb = group.getBoundingClientRect();
+    const m = new DOMMatrix(thumb.transform === "none" ? undefined : thumb.transform);
+    const p1 = document.getElementById("p1Brush").getBoundingClientRect();
     return {
-      borderTopWidth: cs.borderTopWidth,
-      borderColor,
-      outlineWidth: cs.outlineWidth,
-      outlineColor,
-      background: effectiveBackground(el.parentElement || el),
+      borderTopWidth: thumb.borderTopWidth,
+      borderStyle: thumb.borderTopStyle,
+      borderColor: parse(thumb.borderTopColor),
+      outlineWidth: "n/a",
+      outlineColor: null,
+      background: parse(window.getComputedStyle(group).backgroundColor),
+      thumbBehindP1: Math.abs(gb.left + parseFloat(thumb.left) + m.m41 - p1.left) < 4,
     };
   });
+  assert.ok(contrastInfo.thumbBehindP1, "expected the segmented thumb to sit behind the selected #p1Brush");
+  assert.equal(contrastInfo.borderStyle, "solid", "expected the segmented thumb to draw a visible edge");
 
   function srgbToLinear(c) {
     const v = c / 255;

@@ -48,6 +48,9 @@ function contrastRatio(colorA, colorB) {
 
 const WCAG_AA_NORMAL_TEXT = 4.5;
 
+// Migrated: the weekday header no longer has a band of its own (iOS-style
+// "Mo Di Mi" line on the card), so the labels are measured against the
+// calendar card they are drawn on.
 test("weekday column header labels meet AA text contrast against the weekday band", async ({ page }) => {
   await page.goto("/index.html");
   await page.waitForSelector(".weekday-row span");
@@ -57,7 +60,7 @@ test("weekday column header labels meet AA text contrast against the weekday ban
     const span = row.querySelector("span");
     return {
       spanColor: window.getComputedStyle(span).color,
-      rowBg: window.getComputedStyle(row).backgroundColor,
+      rowBg: window.getComputedStyle(row.closest(".calendar-card")).backgroundColor,
       label: span.textContent,
     };
   });

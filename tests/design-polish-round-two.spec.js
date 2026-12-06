@@ -10,27 +10,22 @@ async function open(page) {
   await page.waitForSelector("#dayGrid .day-cell");
 }
 
-test("a pressed, armed paint-mode button keeps its inverted background", async ({ page }) => {
+// The select-mode toggle is now an iOS text button: armed, it reads "Fertig"
+// in bold instead of showing an inverted background. Same intent as
+// before: pressing the armed button must not make it look un-armed.
+test("a pressed, armed select button still shows 'Fertig'", async ({ page }) => {
   await open(page);
   await page.click("#paintModeBtn");
   await expect(page.locator("#paintModeBtn")).toHaveClass(/active/);
   const box = await page.locator("#paintModeBtn").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  const { pressed, armed } = await page.evaluate(() => ({
-    pressed: getComputedStyle(document.getElementById("paintModeBtn")).backgroundColor,
-    armed: getComputedStyle(document.documentElement).getPropertyValue("--ink").trim(),
-  }));
+  const pressed = await page.evaluate(() => {
+    const el = document.getElementById("paintModeBtn");
+    return { text: el.textContent, weight: getComputedStyle(el).fontWeight };
+  });
   await page.mouse.up();
-  const probe = await page.evaluate((ink) => {
-    const el = document.createElement("i");
-    el.style.color = ink;
-    document.body.appendChild(el);
-    const rgb = getComputedStyle(el).color;
-    el.remove();
-    return rgb;
-  }, armed);
-  expect(pressed).toBe(probe);
+  expect(pressed).toEqual({ text: "Fertig", weight: "600" });
 });
 
 test("the notes hint is not flush against the calendar card", async ({ page }) => {

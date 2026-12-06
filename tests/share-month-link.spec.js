@@ -71,7 +71,7 @@ test("opening a shared-month link overwrites that month only, after confirmation
   await page.waitForSelector("#importDialog[open]");
 
   const importText = await page.locator("#importDialogText").textContent();
-  expect(importText).toContain("AUGUST");
+  expect(importText).toContain("August 2026");
 
   await page.locator('#importDialog button[value="accept"]').click();
   // The merge runs in the dialog's "close" handler, which fires after the click returns.

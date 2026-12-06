@@ -65,6 +65,10 @@ test("R1b: share canvas puts the split-day dot left of the corner, inside the ba
   expect(dot.x - (num.x - 10)).toBeLessThan(94);
 });
 
+// Migrated with the tip-card redesign (title + sentence + ✕): the card is
+// legitimately taller than three lines of the old one-line banner, so the
+// intent is now stated directly — the 44px close target must not make the
+// card taller than its text plus padding.
 test("R2: the notes hint is about as tall as its text despite the 44px dismiss target", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/index.html");
@@ -75,12 +79,17 @@ test("R2: the notes hint is about as tall as its text despite the 44px dismiss t
   await expect(hint).toBeVisible();
   const r = await page.evaluate(() => {
     const h = document.getElementById("notesHint");
+    const cs = getComputedStyle(h);
     const b = document.getElementById("notesHintDismiss").getBoundingClientRect();
-    const lh = parseFloat(getComputedStyle(h).lineHeight) || parseFloat(getComputedStyle(h).fontSize) * 1.3;
-    return { hintH: h.getBoundingClientRect().height, btnH: b.height, lh };
+    const text = h.querySelector(".tip-body").getBoundingClientRect().height;
+    return {
+      hintH: h.getBoundingClientRect().height,
+      btnH: b.height,
+      textPlusPadding: text + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom),
+    };
   });
   expect(r.btnH).toBeGreaterThanOrEqual(44);
-  expect(r.hintH).toBeLessThanOrEqual(r.lh * 3 + 12);
+  expect(r.hintH).toBeLessThanOrEqual(r.textPlusPadding + 1);
 });
 
 test("R4: keyboard-opening settings shows no UA focus ring around the dialog", async ({ page }) => {

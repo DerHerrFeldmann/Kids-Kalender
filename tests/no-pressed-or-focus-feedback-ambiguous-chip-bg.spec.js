@@ -89,41 +89,60 @@ test("pressing an icon button gives visible feedback, and active/inactive states
       "nothing was put back)."
   );
 
-  // --- Part 2: active .icon-btn vs. inactive .brush-btn must not share ----
-  // --- the same background - one token can't mean both "on" and "off" ----
+  // --- Part 2: "on" and "off" must not look alike -------------------------
+  // Migrated with the iOS chrome: the select toggle is now a text button
+  // ("Auswählen" -> bold "Fertig") and the person picker a segmented
+  // control whose --chip-bg track sits behind *both* segments, with a thumb
+  // marking the selected one. So the original "armed icon background vs.
+  // inactive brush background" comparison no longer applies; the intent is
+  // kept: the armed toggle differs visibly from the unarmed one, never uses
+  // the --chip-bg track colour, and the selected segment differs from the
+  // unselected one.
   const paintModeBtn = page.locator("#paintModeBtn");
   await expect_(paintModeBtn, "aria-pressed", "false");
+  const readToggle = () =>
+    paintModeBtn.evaluate((el) => {
+      const cs = window.getComputedStyle(el);
+      return { text: el.textContent, weight: cs.fontWeight, bg: cs.backgroundColor };
+    });
+  const unarmed = await readToggle();
   await paintModeBtn.click();
   await expect_(paintModeBtn, "aria-pressed", "true");
   await expect_class(paintModeBtn, "active");
+  const armed = await readToggle();
+  console.log("select toggle unarmed/armed:", unarmed, armed);
+  assert.notDeepEqual(
+    { text: armed.text, weight: armed.weight },
+    { text: unarmed.text, weight: unarmed.weight },
+    "BUG: the armed select toggle looks exactly like the unarmed one"
+  );
 
-  const activeIconBtnBg = await paintModeBtn.evaluate((el) => window.getComputedStyle(el).backgroundColor);
+  const chipBg = await page.evaluate(() => {
+    const i = document.createElement("i");
+    i.style.background = "var(--chip-bg)";
+    document.body.appendChild(i);
+    const c = window.getComputedStyle(i).backgroundColor;
+    i.remove();
+    return c;
+  });
+  assert.notEqual(armed.bg, chipBg, "BUG: the armed toggle reuses --chip-bg, the segmented control's neutral track");
 
-  // p2Brush is not the selected brush by default (state.activeBrush starts
-  // as "p1"), so it is in its "inactive" visual state.
-  const p2Brush = page.locator("#p2Brush");
-  const p1Brush = page.locator("#p1Brush");
-  const p1Selected = await p1Brush.evaluate((el) => window.getComputedStyle(el).borderColor);
-  const p2Selected = await p2Brush.evaluate((el) => window.getComputedStyle(el).borderColor);
-  console.log("p1Brush borderColor", p1Selected, "p2Brush borderColor", p2Selected);
-
-  const inactiveBrushBg = await p2Brush.evaluate((el) => window.getComputedStyle(el).backgroundColor);
-
-  console.log("active .icon-btn bg:", activeIconBtnBg, "inactive .brush-btn bg:", inactiveBrushBg);
-
-  assert.notEqual(
-    activeIconBtnBg,
-    inactiveBrushBg,
-    `BUG: an *active/armed* .icon-btn (#paintModeBtn, aria-pressed="true") resolves to the exact same ` +
-      `background-color (${activeIconBtnBg}) as an *inactive, unselected* .brush-btn (#p2Brush: ${inactiveBrushBg}). ` +
-      "Both come from the same --chip-bg token, so that single token is made to mean 'toggled on' in the " +
-      "icon bar and 'not selected' in the brush bar at the same time."
+  const thumbLeft = await page.evaluate(() => {
+    const g = document.querySelector(".brush-group");
+    const thumb = window.getComputedStyle(g, "::before");
+    const gb = g.getBoundingClientRect();
+    const m = new DOMMatrix(thumb.transform === "none" ? undefined : thumb.transform);
+    return gb.left + parseFloat(thumb.left) + m.m41;
+  });
+  const p1Box = await page.locator("#p1Brush").boundingBox();
+  const p2Box = await page.locator("#p2Brush").boundingBox();
+  // The thumb (the only "selected" background) sits behind p1, not p2.
+  assert.ok(
+    Math.abs(thumbLeft - p1Box.x) < 4 && Math.abs(thumbLeft - p2Box.x) > 20,
+    `BUG: the segmented thumb (left=${thumbLeft}) is not behind the selected #p1Brush (x=${p1Box.x})`
   );
 });
 
-// Small local helpers kept inline (no extra expect import needed beyond
-// what's used elsewhere in this repo's tests) so this file has no
-// dependency surprises.
 async function expect_(locator, attr, value) {
   const actual = await locator.getAttribute(attr);
   assert.equal(actual, value, `expected ${attr}="${value}" but got ${attr}="${actual}"`);

@@ -22,35 +22,8 @@
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
       </button>
-      <div class="month-nav">
-        <button id="prevMonth" class="icon-btn" aria-label="Vorheriger Monat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="15 6 9 12 15 18"/>
-          </svg>
-        </button>
-        <button id="nextMonth" class="icon-btn" aria-label="Nächster Monat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 6 15 12 9 18"/>
-          </svg>
-        </button>
-        <button id="todayBtn" class="today-btn">Heute</button>
-      </div>
       <div class="topbar-end">
-        <button id="paintModeBtn" class="icon-btn" aria-label="Mehrfachauswahl" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1.2"/>
-            <rect x="14" y="3" width="7" height="7" rx="1.2"/>
-            <rect x="3" y="14" width="7" height="7" rx="1.2"/>
-            <rect x="14" y="14" width="7" height="7" rx="1.2"/>
-            <path d="M6.5 6.5 L17.5 17.5"/>
-          </svg>
-        </button>
-        <button id="undoBtn" class="icon-btn" aria-label="Rückgängig" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 14 4 9 9 4"/>
-            <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
-          </svg>
-        </button>
+        <button id="paintModeBtn" class="bar-text-btn" aria-label="Mehrere Tage auswählen" aria-pressed="false">Auswählen</button>
         <button id="shareBtn" class="icon-btn" aria-label="Teilen">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3v12"/>
@@ -62,48 +35,76 @@
     </header>
 
     <main>
-      <p id="paintModeHint" class="hint" hidden>Mehrfachauswahl aktiv – ziehen zum Markieren, Monatswechsel über die Pfeile</p>
+      <div class="title-row">
+        <h1 id="monthTitle" class="month-title" aria-live="polite"></h1>
+        <div class="month-nav">
+          <button id="prevMonth" class="icon-btn tinted" aria-label="Vorheriger Monat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 6 9 12 15 18"/>
+            </svg>
+          </button>
+          <button id="nextMonth" class="icon-btn tinted" aria-label="Nächster Monat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 6 15 12 9 18"/>
+            </svg>
+          </button>
+        </div>
+        <p id="paintModeHint" class="title-subtitle" hidden>Über Tage ziehen zum Zuteilen</p>
+      </div>
 
       <div id="calendarViewport" class="calendar-viewport">
         <div id="calendarCard" class="calendar-card">
-          <h1 id="monthTitle" class="month-title" aria-live="polite"></h1>
           <div class="weekday-row" id="weekdayRow"></div>
           <div class="day-grid" id="dayGrid"></div>
         </div>
       </div>
 
-      <p id="notesHint" class="hint" hidden>
-        Tag antippen = markieren, lange drücken (halten) = Notiz hinzufügen.
-        <button type="button" id="notesHintDismiss" class="notes-hint-dismiss">Verstanden</button>
-      </p>
-
-      <div class="handover-wrap" aria-live="polite">
-        <div class="handover-row" id="handoverRow">
-          <span class="stat-chip">
-            <span class="dot" id="handoverDot"></span>
-            <span id="handoverLabel"></span>
-          </span>
+      <div id="notesHint" class="tip-card" hidden>
+        <div class="tip-body">
+          <p class="tip-title">Tage zuteilen</p>
+          <p class="tip-text">Tippe auf einen Tag, um ihn zuzuteilen. Halte gedrückt für eine Notiz.</p>
         </div>
-        <div class="handover-row" id="handoverPlaceholder">
-          <span class="stat-chip">Keine Übergabe in Sicht</span>
-        </div>
+        <button type="button" id="notesHintDismiss" class="notes-hint-dismiss" aria-label="Hinweis schließen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
       </div>
 
-      <div class="stats-row" aria-live="polite">
-        <span class="stat-chip">
-          <span class="dot" id="p1StatDot"></span>
-          <span id="p1StatLabel"></span>
-        </span>
-        <span class="stat-chip">
-          <span class="dot" id="p2StatDot"></span>
-          <span id="p2StatLabel"></span>
-        </span>
+      <div class="summary-card">
+        <div class="handover-wrap" aria-live="polite">
+          <div class="handover-row" id="handoverRow">
+            <span class="stat-chip">
+              <span class="dot" id="handoverDot"></span>
+              <span id="handoverLabel"></span>
+            </span>
+            <span class="summary-detail" id="handoverDate"></span>
+          </div>
+          <div class="handover-row" id="handoverPlaceholder">
+            <span class="stat-chip">Kein Wechsel in Sicht</span>
+          </div>
+        </div>
+
+        <div class="stats-row" aria-live="polite">
+          <span class="summary-detail" id="statsPeriod"></span>
+          <span class="stat-chips">
+            <span class="stat-chip">
+              <span class="dot" id="p1StatDot"></span>
+              <span id="p1StatLabel"></span>
+            </span>
+            <span class="stat-chip">
+              <span class="dot" id="p2StatDot"></span>
+              <span id="p2StatLabel"></span>
+            </span>
+          </span>
+        </div>
       </div>
     </main>
 
     <footer class="brush-bar">
       <p class="readonly-note" id="readOnlyNote" role="status"></p>
-      <div class="brush-group" role="radiogroup" aria-label="Aktive Person zum Markieren">
+      <button id="todayBtn" class="today-btn">Heute</button>
+      <div class="brush-group" role="radiogroup" aria-label="Person zum Zuteilen" data-active="p1">
         <button class="brush-btn" id="p1Brush" role="radio" aria-checked="false" tabindex="0">
           <span class="dot" id="p1Dot"></span>
           <span id="p1Label">Papa</span>
@@ -113,6 +114,12 @@
           <span id="p2Label">Mama</span>
         </button>
       </div>
+      <button id="undoBtn" class="icon-btn tinted" aria-label="Rückgängig" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 14 4 9 9 4"/>
+          <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+        </svg>
+      </button>
     </footer>
   </div>
 
@@ -147,7 +154,7 @@
       <button type="button" class="text-btn danger-btn" id="syncLeaveBtn" hidden>Auf diesem Gerät beenden</button>
 
       <h3>Benachrichtigungen</h3>
-      <p class="settings-hint">Erinnerung am Vortag der Übergabe, plus zweimal täglich (nachts und mittags) ein Countdown als Zahl auf dem App-Icon. Nur möglich, wenn die App zum Home-Bildschirm hinzugefügt und von dort geöffnet wurde.</p>
+      <p class="settings-hint">Erinnerung am Tag vor dem Wechsel, plus zweimal täglich (nachts und mittags) ein Countdown als Zahl auf dem App-Icon. Nur möglich, wenn die App zum Home-Bildschirm hinzugefügt und von dort geöffnet wurde.</p>
       <div class="settings-actions">
         <button type="button" class="secondary-btn" id="notificationsBtn">Benachrichtigungen aktivieren</button>
       </div>

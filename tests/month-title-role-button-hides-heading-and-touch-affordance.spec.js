@@ -74,40 +74,47 @@ test("the displayed month is exposed as an accessible heading and its tap contro
   // tappable without relying on a hover-only `cursor` style, which never
   // renders on a touchscreen. Look for a visible affordance: an underline,
   // a non-transparent background, or a visible border.
-  const heuteControl = page.getByRole("button", { name: /heute|zurück zum aktuellen monat/i });
-  const tapControlLocator = (await heuteControl.count()) > 0 ? heuteControl.first() : page.locator("#monthTitle");
+  // Migrated with the iOS toolbar: "Heute" is now a plain tinted text button
+  // (#todayBtn) — on iOS the tint colour *is* the tap affordance, no pill
+  // or underline. So accept a tint distinct from body text alongside the
+  // original background/underline/border cues. The control is addressed by
+  // id: getByRole(/heute/) would now first match today's day cell
+  // ("…, heute"), which has a background and made this pass vacuously.
+  const tapControlLocator = page.locator("#todayBtn");
   const controlDescription = await tapControlLocator.evaluate((el) => el.outerHTML.slice(0, 120));
   console.log("Tap-back-to-today control:", controlDescription);
 
   const affordance = await tapControlLocator.evaluate((el) => {
     const cs = getComputedStyle(el);
     const bg = cs.backgroundColor;
-    const hasBackground = !(
-      bg === "rgba(0, 0, 0, 0)" ||
-      bg === "transparent" ||
-      cs.backgroundColor === ""
-    );
+    const hasBackground = !(bg === "rgba(0, 0, 0, 0)" || bg === "transparent" || bg === "");
     const hasUnderline = cs.textDecorationLine.includes("underline");
-    const hasVisibleBorder =
-      cs.borderStyle !== "none" && parseFloat(cs.borderWidth) > 0;
+    const hasVisibleBorder = cs.borderStyle !== "none" && parseFloat(cs.borderWidth) > 0;
+    const probe = document.createElement("i");
+    probe.style.color = "var(--tint)";
+    document.body.appendChild(probe);
+    const tint = getComputedStyle(probe).color;
+    probe.remove();
+    const isTinted = cs.color === tint && cs.color !== getComputedStyle(document.body).color;
     return {
-      cursor: cs.cursor,
       backgroundColor: bg,
       textDecorationLine: cs.textDecorationLine,
       borderStyle: cs.borderStyle,
       borderWidth: cs.borderWidth,
+      color: cs.color,
       hasBackground,
       hasUnderline,
       hasVisibleBorder,
+      isTinted,
     };
   });
-  console.log("Month title computed affordance styles:", affordance);
+  console.log("Heute control computed affordance styles:", affordance);
 
   assert.ok(
-    affordance.hasBackground || affordance.hasUnderline || affordance.hasVisibleBorder,
-    "BUG: #monthTitle's only styling beyond plain heading text is `cursor: pointer` " +
-      `(computed: background=${affordance.backgroundColor}, textDecorationLine=${affordance.textDecorationLine}, ` +
-      `border=${affordance.borderStyle} ${affordance.borderWidth}), which never renders on a touchscreen -- so a ` +
-      "sighted touch user has no visual indication that tapping the title does anything."
+    affordance.hasBackground || affordance.hasUnderline || affordance.hasVisibleBorder || affordance.isTinted,
+    "BUG: the Heute control has no visible tap affordance " +
+      `(background=${affordance.backgroundColor}, textDecorationLine=${affordance.textDecorationLine}, ` +
+      `border=${affordance.borderStyle} ${affordance.borderWidth}, color=${affordance.color}) -- a sighted ` +
+      "touch user has no visual indication that tapping it does anything."
   );
 });
