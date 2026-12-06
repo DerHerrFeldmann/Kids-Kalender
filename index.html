@@ -234,23 +234,27 @@
   </dialog>
 
   <!-- Note: a sheet like Settings. "Save" is the first submit in DOM
-       order (Enter in the field submits it); the grid puts it on the right. -->
-  <dialog id="noteDialog" class="sheet" aria-labelledby="noteDialogTitle" tabindex="-1">
+       order; the grid puts it on the right. The field is multi-line (Enter
+       adds a line, Cmd/Ctrl+Enter saves) and fills the sheet; app.js sets
+       its maxlength from SYNC_MAX_NOTE_LENGTH and keeps the sheet above the
+       keyboard (--vvh). -->
+  <dialog id="noteDialog" class="sheet note-sheet" aria-labelledby="noteDialogTitle" tabindex="-1">
     <form method="dialog" class="settings-form">
       <div class="sheet-nav">
         <h2 id="noteDialogTitle" data-i18n="note.title">Note</h2>
         <button type="submit" value="save" class="nav-btn" data-i18n="note.save">Save</button>
         <button type="submit" value="cancel" class="nav-btn nav-btn-start">Cancel</button>
       </div>
-      <div class="sheet-body">
-        <section class="group">
-          <div class="group-card">
+      <div class="sheet-body note-body">
+        <section class="group note-group">
+          <div class="group-card note-card">
             <label class="row note-row">
               <span class="visually-hidden" data-i18n="note.title">Note</span>
-              <input type="text" id="noteInput" maxlength="60" placeholder="e.g. Pediatrician at 3 pm" data-i18n-placeholder="note.placeholder" autocomplete="off" autofocus>
+              <textarea id="noteInput" rows="3" placeholder="e.g. Pediatrician at 3 pm" data-i18n-placeholder="note.placeholder" aria-label="Note" data-i18n-aria-label="note.title" aria-describedby="noteCounter" autocomplete="off" autocapitalize="sentences" spellcheck="true" enterkeyhint="enter" autofocus></textarea>
             </label>
             <p class="row note-text" id="noteReadText" hidden></p>
           </div>
+          <p class="group-footer note-counter" id="noteCounter" hidden></p>
         </section>
         <section class="group" id="noteDeleteGroup">
           <div class="group-card">

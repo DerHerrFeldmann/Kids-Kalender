@@ -91,6 +91,12 @@
     "note.save": "حفظ",
     "note.placeholder": "مثال: طبيب الأطفال الساعة 3 م",
     "note.delete": "حذف الملاحظة",
+    "note.remaining_zero": "لم يتبقَّ أي حرف",
+    "note.remaining_one": "يتبقى حرف واحد",
+    "note.remaining_two": "يتبقى حرفان",
+    "note.remaining_few": "يتبقى {count} أحرف",
+    "note.remaining_many": "يتبقى {count} حرفًا",
+    "note.remaining_other": "يتبقى {count} حرف",
 
     "share.title": "مشاركة",
     "share.titleMonth": "مشاركة {month}",

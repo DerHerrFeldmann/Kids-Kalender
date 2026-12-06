@@ -84,6 +84,9 @@
     "note.save": "Enregistrer",
     "note.placeholder": "p. ex. Pédiatre à 15 h",
     "note.delete": "Supprimer la note",
+    "note.remaining_one": "{count} caractère restant",
+    "note.remaining_many": "{count} de caractères restants",
+    "note.remaining_other": "{count} caractères restants",
 
     "share.title": "Partager",
     "share.titleMonth": "Partager {month}",

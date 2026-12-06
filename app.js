@@ -717,7 +717,7 @@ function applyOwnerVisual(cell, date, info = describeCell(date)) {
     mark.textContent = glyph;
   }
   const parts = [formatFullDate(date), ownerLabelText(owner)];
-  if (hasNote) parts.push(t("aria.dayNote", { note: state.notes[key] }));
+  if (hasNote) parts.push(t("aria.dayNote", { note: singleLine(state.notes[key]) }));
   if (cell.classList.contains("outside")) parts.push(t("aria.otherMonth"));
   if (cell.classList.contains("today")) parts.push(t("aria.today"));
   cell.setAttribute("aria-label", parts.join(t("aria.listSeparator")));
@@ -1211,6 +1211,8 @@ const SETTINGS_FIELDS = [
 // the glue between it and the app's own state and dialogs.
 const SYNC_DAY_KEY_RE = /^d:(\d{4}-\d{2}-\d{2})$/;
 const SYNC_MAX_NOTE_LENGTH = 200;
+// The note field shows how many characters are left from here on.
+const NOTE_COUNTER_FROM = SYNC_MAX_NOTE_LENGTH - 40;
 const SYNC_MAX_NAME_LENGTH = 20;
 const SYNC_CONFLICT_DATES_SHOWN = 4;
 
@@ -1350,7 +1352,7 @@ function describeSyncKey(key) {
 
 function describeSyncValue(value) {
   const owner = ownerLabelText(value?.o);
-  return value?.n ? t("dialog.conflict.valueWithNote", { owner, note: value.n }) : owner;
+  return value?.n ? t("dialog.conflict.valueWithNote", { owner, note: singleLine(value.n) }) : owner;
 }
 
 // Dismissing the dialog (Escape) counts as "keep the other version": that
@@ -1701,7 +1703,8 @@ function buildHandoverPayload() {
     return {
       date: key,
       toOwnerName: state.settings[`${h.toOwner}Name`],
-      ...(note ? { note } : {}),
+      // The push banner is one line.
+      ...(note ? { note: singleLine(note) } : {}),
     };
   });
 }
@@ -1914,6 +1917,53 @@ function formatShortDate(date) {
   return date.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
 }
 
+/** Notes may hold line breaks; labels, the push banner and the conflict list are one line. */
+function singleLine(text) {
+  return String(text).replace(/\s*[\r\n]+\s*/g, " ");
+}
+
+/** The note field's text as stored: LF line breaks, trimmed, within the server's limit. */
+function normalizeNote(text) {
+  return text.replace(/\r\n?/g, "\n").trim().slice(0, SYNC_MAX_NOTE_LENGTH);
+}
+
+function updateNoteCounter() {
+  const length = document.getElementById("noteInput").value.length;
+  const counter = document.getElementById("noteCounter");
+  counter.hidden = isReadOnly() || length < NOTE_COUNTER_FROM;
+  if (!counter.hidden) counter.textContent = t("note.remaining", { count: Math.max(0, SYNC_MAX_NOTE_LENGTH - length) });
+}
+
+// iOS lays the soft keyboard over the bottom of the page without resizing
+// it, so a bottom sheet's lower part would sit under the keys. While the
+// note sheet is open it follows the visual viewport instead: --vvh is the
+// visible height, --vv-bottom how much the keyboard covers. Where the visual
+// viewport is the window (desktop, no keyboard) both change nothing.
+let stopNoteViewportTracking = null;
+
+function trackNoteViewport(dialog) {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const update = () => {
+    const covered = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
+    dialog.style.setProperty("--vvh", `${vv.height}px`);
+    dialog.style.setProperty("--vv-bottom", `${covered}px`);
+    // The home indicator is under the keyboard then: no safe-area padding.
+    dialog.classList.toggle("keyboard-up", covered > 0);
+  };
+  update();
+  vv.addEventListener("resize", update);
+  vv.addEventListener("scroll", update);
+  stopNoteViewportTracking = () => {
+    vv.removeEventListener("resize", update);
+    vv.removeEventListener("scroll", update);
+    dialog.style.removeProperty("--vvh");
+    dialog.style.removeProperty("--vv-bottom");
+    dialog.classList.remove("keyboard-up");
+    stopNoteViewportTracking = null;
+  };
+}
+
 function openNoteDialog(date) {
   const readOnly = isReadOnly();
   const note = state.notes[dateKey(date)] || "";
@@ -1924,13 +1974,14 @@ function openNoteDialog(date) {
   const input = document.getElementById("noteInput");
   input.readOnly = readOnly;
   input.value = note;
+  updateNoteCounter();
   // A viewer gets the note as plain (wrapping) text, not a field.
   input.closest(".row").hidden = readOnly;
   const readText = document.getElementById("noteReadText");
   readText.textContent = note;
   readText.hidden = !readOnly;
   dialog.querySelector('button[value="save"]').hidden = readOnly;
-  // Reading one line needs no tall sheet: it fits its content.
+  // Reading a note needs no tall sheet: it fits its content.
   dialog.classList.toggle("sheet-fit", readOnly);
   // Nothing to cancel for a viewer: the only button is "Fertig", on the right.
   const cancelBtn = dialog.querySelector('button[value="cancel"]');
@@ -1946,16 +1997,18 @@ function openNoteDialog(date) {
   dialog.showModal();
   // The field autofocuses for editing; a viewer has nothing to type into.
   if (readOnly) dialog.focus();
+  else trackNoteViewport(dialog);
 }
 
 function closeNoteDialog() {
+  stopNoteViewportTracking?.();
   if (isReadOnly()) return;
   const dialog = document.getElementById("noteDialog");
   const key = dateKey(noteEditingDate);
   if (dialog.returnValue === "delete") {
     delete state.notes[key];
   } else if (dialog.returnValue === "save") {
-    const text = document.getElementById("noteInput").value.trim();
+    const text = normalizeNote(document.getElementById("noteInput").value);
     if (text) {
       state.notes[key] = text;
     } else {
@@ -2867,6 +2920,15 @@ function init() {
   document.getElementById("importDialog").addEventListener("close", closeImportDialog);
 
   document.getElementById("noteDialog").addEventListener("close", closeNoteDialog);
+  const noteInput = document.getElementById("noteInput");
+  noteInput.maxLength = SYNC_MAX_NOTE_LENGTH;
+  noteInput.addEventListener("input", updateNoteCounter);
+  // Enter adds a line (it's a textarea); Cmd/Ctrl+Enter saves like "Sichern".
+  noteInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+    event.preventDefault();
+    document.getElementById("noteDialog").close("save");
+  });
   // Löschen is destructive and instant (no undo support for notes), so
   // require an explicit confirmation before letting the submit close the
   // dialog and delete the note.

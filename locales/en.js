@@ -83,6 +83,8 @@
     "note.save": "Save",
     "note.placeholder": "e.g. Pediatrician at 3 pm",
     "note.delete": "Delete note",
+    "note.remaining_one": "{count} character left",
+    "note.remaining_other": "{count} characters left",
 
     "share.title": "Share",
     "share.titleMonth": "Share {month}",

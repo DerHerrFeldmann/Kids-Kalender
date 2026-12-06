@@ -82,6 +82,7 @@
     "note.save": "存储",
     "note.placeholder": "例如：下午 3 点看儿科",
     "note.delete": "删除备注",
+    "note.remaining_other": "还可输入 {count} 个字",
 
     "share.title": "共享",
     "share.titleMonth": "共享{month}",

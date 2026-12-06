@@ -83,6 +83,8 @@
     "note.save": "सहेजें",
     "note.placeholder": "उदा. दोपहर 3 बजे बच्चों के डॉक्टर",
     "note.delete": "नोट डिलीट करें",
+    "note.remaining_one": "{count} अक्षर बाकी",
+    "note.remaining_other": "{count} अक्षर बाकी",
 
     "share.title": "शेयर करें",
     "share.titleMonth": "{month} शेयर करें",

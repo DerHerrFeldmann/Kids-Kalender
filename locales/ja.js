@@ -82,6 +82,7 @@
     "note.save": "保存",
     "note.placeholder": "例：15時 小児科",
     "note.delete": "メモを削除",
+    "note.remaining_other": "残り{count}文字",
 
     "share.title": "共有",
     "share.titleMonth": "{month}を共有",

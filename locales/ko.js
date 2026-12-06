@@ -81,6 +81,7 @@
     "note.save": "저장",
     "note.placeholder": "예: 오후 3시 소아과",
     "note.delete": "메모 삭제",
+    "note.remaining_other": "{count}자 남음",
 
     "share.title": "공유",
     "share.titleMonth": "{month} 공유",

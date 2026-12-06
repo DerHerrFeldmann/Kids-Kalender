@@ -82,6 +82,8 @@
     "note.save": "Sichern",
     "note.placeholder": "z. B. Kinderarzt 15 Uhr",
     "note.delete": "Notiz löschen",
+    "note.remaining_one": "Noch {count} Zeichen",
+    "note.remaining_other": "Noch {count} Zeichen",
 
     "share.title": "Teilen",
     "share.titleMonth": "{month} teilen",

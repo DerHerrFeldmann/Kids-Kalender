@@ -82,6 +82,8 @@
     "note.save": "Kaydet",
     "note.placeholder": "ör. Saat 15.00’te çocuk doktoru",
     "note.delete": "Notu sil",
+    "note.remaining_one": "{count} karakter kaldı",
+    "note.remaining_other": "{count} karakter kaldı",
 
     "share.title": "Paylaş",
     "share.titleMonth": "Paylaş: {month}",

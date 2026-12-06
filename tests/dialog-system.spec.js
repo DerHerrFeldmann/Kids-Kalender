@@ -277,13 +277,19 @@ test.describe("note sheet", () => {
     expect(Math.abs(d.y + d.height - 844)).toBeLessThan(1);
   });
 
-  test("Enter in the field saves", async ({ page }) => {
+  // Migrated with the multi-line note field (tests/note-sheet-fill.spec.js):
+  // the field is a textarea now, so plain Enter adds a line instead of
+  // submitting the form; saving from the keyboard is Cmd/Ctrl+Enter.
+  test("Enter in the field adds a line, Cmd/Ctrl+Enter saves", async ({ page }) => {
     await open(page);
     await page.evaluate(() => openNoteDialog(new Date(2026, 7, 20)));
     await expect(page.locator("#noteInput")).toBeFocused();
     await page.keyboard.type("Zoo");
     await page.keyboard.press("Enter");
-    await expect.poll(() => page.evaluate(() => state.notes["2026-08-20"])).toBe("Zoo");
+    await expect(page.locator("#noteDialog")).toHaveJSProperty("open", true);
+    await page.keyboard.type("Eis");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect.poll(() => page.evaluate(() => state.notes["2026-08-20"])).toBe("Zoo\nEis");
   });
 
   test("the red delete row only shows with a note", async ({ page }) => {

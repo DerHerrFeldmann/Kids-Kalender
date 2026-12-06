@@ -1393,11 +1393,106 @@ dialog::backdrop {
   color: var(--muted);
 }
 
-/* Note: the field is the row (the 44px input is the height); a viewer gets
-   the text itself. */
+/* Note: the editor is one big card — the field fills whatever the sheet
+   has left after the nav bar and the delete row (at least ~40% of it). A
+   viewer gets the text itself in a short sheet (.sheet-fit). */
+.note-sheet {
+  /* Follows the visual viewport (app.js, trackNoteViewport()): with the
+     keyboard up the sheet ends at the keyboard's top and is no taller than
+     the visible area minus a top gap; otherwise --vvh is the window and
+     92dvh wins as for every sheet. */
+  height: min(92dvh, calc(var(--vvh, 100dvh) - max(var(--space-2), env(safe-area-inset-top))));
+  max-height: none;
+  margin-bottom: var(--vv-bottom, 0px);
+}
+
+/* The bottom padding is .sheet-body's (it clears the home indicator once);
+   with the keyboard up the indicator is under the keys, so less is enough. */
+.note-sheet .note-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.note-sheet.keyboard-up .note-body {
+  padding-bottom: var(--space-4);
+}
+
+.note-sheet .note-group {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 40%;
+}
+
+.note-sheet .note-card {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 88px;
+}
+
 .sheet .note-row {
-  padding-top: 0;
-  padding-bottom: 0;
+  flex: 1 0 auto;
+  align-items: stretch;
+  padding: 0;
+}
+
+.sheet .note-row[hidden] {
+  display: none;
+}
+
+.sheet .note-row textarea {
+  flex: 1;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 88px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  /* 17px or the Dynamic Type size, never below 16px (iOS zooms in then). */
+  font-family: inherit;
+  font-size: max(17px, 1rem);
+  line-height: 1.35;
+  text-align: start;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.sheet .note-row textarea::placeholder {
+  color: var(--muted);
+}
+
+.sheet .note-row textarea:focus-visible {
+  outline-offset: -2px;
+}
+
+/* "Noch 37 Zeichen": small, at the end, under the card. */
+.note-counter {
+  text-align: end;
+  font-size: var(--font-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-counter[hidden] {
+  display: none;
+}
+
+/* A kid's short sheet: no stretching card, no keyboard. */
+.note-sheet.sheet-fit {
+  height: fit-content;
+  max-height: 92dvh;
+  margin-bottom: 0;
+}
+
+.note-sheet.sheet-fit .note-group,
+.note-sheet.sheet-fit .note-card {
+  flex: none;
+  min-height: 0;
 }
 
 .sheet .note-text {

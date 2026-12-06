@@ -83,6 +83,9 @@
     "note.save": "Salva",
     "note.placeholder": "es. Pediatra alle 15:00",
     "note.delete": "Elimina nota",
+    "note.remaining_one": "Resta {count} carattere",
+    "note.remaining_many": "Restano {count} di caratteri",
+    "note.remaining_other": "Restano {count} caratteri",
 
     "share.title": "Condividi",
     "share.titleMonth": "Condividi {month}",

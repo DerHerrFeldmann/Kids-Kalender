@@ -81,6 +81,7 @@
     "note.save": "Simpan",
     "note.placeholder": "mis. Dokter anak pukul 15.00",
     "note.delete": "Hapus catatan",
+    "note.remaining_other": "Sisa {count} karakter",
 
     "share.title": "Bagikan",
     "share.titleMonth": "Bagikan {month}",

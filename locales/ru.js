@@ -84,6 +84,10 @@
     "note.save": "Сохранить",
     "note.placeholder": "Напр., педиатр в 15:00",
     "note.delete": "Удалить заметку",
+    "note.remaining_one": "Остался {count} символ",
+    "note.remaining_few": "Осталось {count} символа",
+    "note.remaining_many": "Осталось {count} символов",
+    "note.remaining_other": "Осталось {count} символа",
 
     "share.title": "Поделиться",
     "share.titleMonth": "Поделиться: {month}",
