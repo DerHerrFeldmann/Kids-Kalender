@@ -18,13 +18,17 @@ function luminance([r, g, b]) {
 }
 const rgb = (str) => str.match(/[\d.]+/g).slice(0, 3).map(Number);
 
+// Migrated with the settings sheet: the name fields there are iOS inline
+// fields in a grouped row (no box of their own), so the bordered field
+// this guards is the note dialog's.
 for (const scheme of ["light", "dark"]) {
   test(`text input border has 3:1 contrast in ${scheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await open(page);
+    await page.evaluate(() => openNoteDialog(new Date(2026, 7, 12)));
     const { border, bg } = await page.evaluate(() => {
-      const style = getComputedStyle(document.getElementById("p1NameInput"));
-      return { border: style.borderTopColor, bg: style.backgroundColor };
+      const style = getComputedStyle(document.getElementById("noteInput"));
+      return { border: style.borderTopColor, bg: getComputedStyle(document.getElementById("noteDialog")).backgroundColor };
     });
     const [a, b] = [luminance(rgb(border)), luminance(rgb(bg))];
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3);

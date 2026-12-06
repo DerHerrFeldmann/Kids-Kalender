@@ -163,18 +163,28 @@ test("note dot on a split day stays in the base triangle at 320px with long name
   expect(d.x + d.width).toBeLessThanOrEqual(c.x + c.width);
 });
 
+// Migrated with the settings sheet: its fields are now inline in grouped
+// rows (no own corners; the color well is a circle), so the shared-radius
+// check moves to the note dialog's field and buttons, and the sheet's
+// group cards must all use one radius token.
 test("inputs and buttons in one dialog share the same corner radius", async ({ page }) => {
   await open(page);
-  await page.click("#settingsBtn");
+  await page.evaluate(() => openNoteDialog(new Date(2026, 7, 12)));
   const r = await page.evaluate(() => {
-    const dlg = document.getElementById("settingsDialog");
-    const sel = ['input[type="text"]', 'input[type="color"]', ".secondary-btn", ".primary-btn"];
+    const dlg = document.getElementById("noteDialog");
+    const sel = ['input[type="text"]', ".secondary-btn", ".primary-btn"];
     return sel.map((s) => {
       const el = [...dlg.querySelectorAll(s)].find((e) => e.offsetParent !== null);
       return getComputedStyle(el).borderTopLeftRadius;
     });
   });
   expect(new Set(r).size).toBe(1);
+  await page.keyboard.press("Escape");
+  await page.click("#settingsBtn");
+  const cards = await page.evaluate(() =>
+    [...document.querySelectorAll("#settingsDialog .group-card")].map((c) => getComputedStyle(c).borderTopLeftRadius)
+  );
+  expect(new Set(cards)).toEqual(new Set(["10px"]));
   const tokens = await page.evaluate(() => {
     const cs = getComputedStyle(document.documentElement);
     return ["--radius-sm", "--radius-md", "--radius-lg"].map((t) => cs.getPropertyValue(t).trim());

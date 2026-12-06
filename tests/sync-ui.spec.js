@@ -89,12 +89,19 @@ test.describe("without an online calendar", () => {
     await context.close();
   });
 
+  // Was an alert after tapping the button; now the switch is disabled and
+  // its footer says why, before anyone taps.
   test("reminders ask for an online calendar first", async ({ browser }) => {
     const { context, page, dialogs } = await newDevice(browser);
     await page.click("#settingsBtn");
-    await page.click("#notificationsBtn");
-    await expect.poll(() => dialogs.length).toBe(1);
-    expect(dialogs[0]).toContain("Online-Kalender");
+    const toggle = page.getByRole("switch", { name: "Erinnerung vor dem Wechsel" });
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toHaveAccessibleDescription(/gemeinsamen Kalender/);
+    await toggle.scrollIntoViewIfNeeded();
+    await toggle.click({ force: true });
+    await page.waitForTimeout(300);
+    expect(dialogs).toEqual([]);
     await context.close();
   });
 });
@@ -105,7 +112,7 @@ test.describe("creating and sharing", () => {
     const date = await currentMonthDate(page);
     await tapDay(page, date);
     await createOnlineCalendar(page);
-    await expect(page.locator("#syncStatus")).toContainText("Online-Kalender angelegt");
+    await expect(page.locator("#syncStatus")).toContainText("Gemeinsamer Kalender eingerichtet");
     await expect(page.locator("#syncLeaveBtn")).toBeVisible();
     await expect(page.locator("#syncCreateActions")).toBeHidden();
     // The server really has the day: a second device joining sees it.
@@ -542,7 +549,7 @@ test.describe("reminders", () => {
     await page.evaluate(() => localStorage.setItem("kk.notificationsEnabled", "1"));
     await page.reload({ waitUntil: "load" });
     await page.click("#settingsBtn");
-    await expect(page.locator("#notificationsBtn")).toHaveText("Benachrichtigungen aktivieren");
+    await expect(page.locator("#notificationsBtn")).not.toBeChecked();
     await context.close();
   });
 

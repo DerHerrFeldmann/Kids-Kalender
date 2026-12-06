@@ -1322,8 +1322,29 @@ function syncStatusText() {
     return last ? `Offline – zeigt den Stand von ${formatSyncTime(last)}` : "Offline – zeigt den zuletzt geladenen Stand.";
   }
   if (status === "error") return "Synchronisieren gerade nicht möglich. Es wird später erneut versucht.";
-  const last = syncEngine.lastSyncAt();
-  return last ? `Zuletzt synchronisiert: ${formatSyncTime(last)}` : "";
+  return "";
+}
+
+// #syncStatus is a live region: written only when its text changes, or the
+// same text would be announced again. Synced reads as a value row
+// ("Synchronisiert   11:56"); notices and problems as plain text.
+function renderSyncStatus(text, syncedAt) {
+  const status = document.getElementById("syncStatus");
+  const label = "Synchronisiert";
+  const value = syncedAt ? formatSyncTime(syncedAt) : "";
+  const next = text || (value ? `${label} ${value}` : "");
+  if (status.textContent === next) return;
+  if (text || !value) {
+    status.textContent = next;
+    return;
+  }
+  const labelEl = document.createElement("span");
+  labelEl.className = "row-label";
+  labelEl.textContent = label;
+  const valueEl = document.createElement("span");
+  valueEl.className = "row-value";
+  valueEl.textContent = value;
+  status.replaceChildren(labelEl, " ", valueEl);
 }
 
 function updateSyncUi() {
@@ -1334,6 +1355,7 @@ function updateSyncUi() {
   for (const cell of document.querySelectorAll(".day-cell")) setCellReadOnlyState(cell, readOnly);
 
   const statusText = syncNotice || (enabled ? syncStatusText() : "");
+  const syncedAt = enabled && settledSyncState === "idle" ? syncEngine.lastSyncAt() : null;
   const note = document.getElementById("readOnlyNote");
   const hasProblem = enabled && isSyncProblem(settledSyncState);
   // Parents see this line only when something is wrong; the brush bar stays.
@@ -1349,27 +1371,27 @@ function updateSyncUi() {
   // Non-live and separate from syncStatus: it states the role, not the latest poll.
   const access = document.getElementById("syncAccess");
   access.hidden = !enabled;
-  access.textContent = readOnly
-    ? "Zugriff: Kind – nur ansehen"
-    : "Zugriff: Eltern – du kannst bearbeiten und Links teilen";
+  access.querySelector(".row-value").textContent = readOnly ? "Kind (nur ansehen)" : "Elternteil";
   document.getElementById("syncCreateActions").hidden = enabled;
   document.getElementById("syncParentActions").hidden = !isParent;
   document.getElementById("syncKeyActions").hidden = !isParent;
-  document.getElementById("syncLeaveBtn").hidden = !enabled;
-  const status = document.getElementById("syncStatus");
-  // Same text again would still replace the node and re-announce the live region.
-  if (status.textContent !== statusText) status.textContent = statusText;
+  document.getElementById("syncLeaveGroup").hidden = !enabled;
+  renderSyncStatus(statusText, syncedAt);
   document.getElementById("syncHint").textContent = readOnly
     ? "Du siehst diesen Kalender nur an. Änderungen machen die Eltern."
     : enabled
-      ? "Dieser Kalender ist online und wird mit allen geteilt, die den Link haben."
-      : "Beide Eltern sehen und bearbeiten denselben Kalender. Kinder bekommen einen Link, mit dem sie nur ansehen können. Ein Konto ist dafür nicht nötig.";
+      ? "Schick dem anderen Elternteil den Einladungslink. Wer ihn verliert, verliert den Zugriff."
+      : "Beide Eltern bearbeiten denselben Kalender, Kinder sehen ihn nur an. Ein Konto brauchst du nicht.";
   document.getElementById("dataHint").textContent = enabled
-    ? "Der Kalender liegt online und auf diesem Gerät. Eine Sicherung ist trotzdem sinnvoll."
-    : "Ohne Online-Kalender liegt alles nur lokal auf diesem Gerät. Sichern, bevor du Safari-Daten löschst oder das Handy wechselst.";
+    ? "Eine Kopie als Datei, zusätzlich zum gemeinsamen Kalender."
+    : "Alles liegt nur auf diesem iPhone. Sichere es, bevor du das Handy wechselst.";
 
+  // A kid's device can't change names, colors or the data: those groups go
+  // instead of showing disabled fields.
   for (const { inputId } of SETTINGS_FIELDS) document.getElementById(inputId).disabled = readOnly;
-  document.getElementById("restoreBtn").hidden = readOnly;
+  document.getElementById("personsGroup").hidden = readOnly;
+  document.getElementById("backupGroup").hidden = readOnly;
+  updateNotificationsUi();
 }
 
 function syncPageUrl() {
@@ -1398,7 +1420,7 @@ async function shareUrl(url, title) {
 async function shareSyncLink(kind) {
   const readKey = syncEngine.readKey();
   if (kind === "kids" && !readKey) {
-    setSyncNotice('Für diesen Kalender gibt es hier noch keinen Kinder-Link. Tippe auf "Kinder-Link erneuern".');
+    setSyncNotice('Für diesen Kalender gibt es hier noch keinen Kinder-Link. Tippe auf "Kinder-Link zurücksetzen".');
     return;
   }
   const url =
@@ -1415,31 +1437,29 @@ async function createOnlineCalendar() {
   // A second tap while the POST is in flight would create a second calendar
   // and overwrite the first one's keys.
   createBtn.disabled = true;
-  setSyncNotice("Wird angelegt …");
+  setSyncNotice("Wird eingerichtet …");
   try {
     await syncEngine.createCalendar();
   } catch {
-    setSyncNotice("Der Online-Kalender konnte nicht angelegt werden. Bitte später erneut versuchen.");
+    setSyncNotice("Der gemeinsame Kalender konnte nicht eingerichtet werden. Versuch es später noch mal.");
     return;
   } finally {
     createBtn.disabled = false;
   }
-  setSyncNotice(
-    "Online-Kalender angelegt. Teile jetzt den Link für Eltern (bearbeiten) und den Link für Kinder (nur ansehen). Wer den Eltern-Link verliert, verliert den Zugriff – gut aufbewahren."
-  );
+  setSyncNotice("Gemeinsamer Kalender eingerichtet. Lade jetzt das andere Elternteil ein.");
 }
 
 async function rotateKidsLink() {
   const ok = await askConfirm({
-    title: "Kinder-Link erneuern?",
+    title: "Kinder-Link zurücksetzen?",
     text: "Der bisherige Kinder-Link funktioniert danach nicht mehr. Du bekommst einen neuen zum Verschicken.",
-    accept: "Erneuern",
+    accept: "Zurücksetzen",
   });
   if (!ok) return;
   try {
     await syncEngine.rotateReadKey();
   } catch {
-    setSyncNotice("Der Link konnte nicht erneuert werden. Bitte später erneut versuchen.");
+    setSyncNotice("Der Link konnte nicht zurückgesetzt werden. Versuch es später noch mal.");
     return;
   }
   setSyncNotice("");
@@ -1449,9 +1469,9 @@ async function rotateKidsLink() {
 
 async function leaveOnlineCalendar() {
   const ok = await askConfirm({
-    title: "Auf diesem Gerät beenden?",
-    text: "Die Einträge bleiben auf diesem Gerät, werden aber nicht mehr mit dem Online-Kalender abgeglichen. Der Online-Kalender selbst bleibt bestehen.",
-    accept: "Beenden",
+    title: "Auf diesem iPhone trennen?",
+    text: "Die Einträge bleiben auf diesem iPhone, werden aber nicht mehr mit dem gemeinsamen Kalender abgeglichen. Der gemeinsame Kalender selbst bleibt bestehen.",
+    accept: "Trennen",
   });
   if (!ok) return;
   // Must run before leave(): the unsubscribe request needs the calendar key,
@@ -1477,7 +1497,7 @@ async function handleIncomingSyncLink() {
       openSettings();
       setSyncNotice(
         !isReadOnly() && link.key === syncEngine.readKey()
-          ? "Dieses Gerät ist schon als Elternteil verbunden – der Kinder-Link ändert hier nichts. Zum Testen als Kind: Einstellungen → Auf diesem Gerät beenden und den Kinder-Link dann öffnen."
+          ? "Dieses Gerät ist schon als Elternteil verbunden – der Kinder-Link ändert hier nichts. Zum Testen als Kind: Einstellungen → Auf diesem iPhone trennen und den Kinder-Link dann öffnen."
           : "Dieses Gerät ist bereits mit diesem Kalender verbunden."
       );
       return;
@@ -1487,7 +1507,7 @@ async function handleIncomingSyncLink() {
     if (hasLocalData || syncEngine.isEnabled()) {
       const ok = await askConfirm({
         title: "Kalender öffnen?",
-        text: "Die Einträge auf diesem Gerät werden durch den geteilten Kalender ersetzt. Falls nötig, sichere sie vorher unter Einstellungen → Sichern.",
+        text: "Die Einträge auf diesem Gerät werden durch den geteilten Kalender ersetzt. Falls nötig, sichere sie vorher unter Einstellungen → Sicherung exportieren.",
         accept: "Öffnen",
         danger: true,
       });
@@ -1570,22 +1590,26 @@ function syncPushHandoversDebounced() {
   }, PUSH_SYNC_DEBOUNCE_MS);
 }
 
+// Why reminders can't be switched on here, or "" if they can. Shown as the
+// group footer under the disabled switch instead of an alert after a tap.
+const NOT_FROM_HOME_SCREEN = "Öffne die App dafür vom Home-Bildschirm.";
+
+function notificationsBlocker() {
+  if (!syncEngine.isEnabled()) return "Geht erst mit einem gemeinsamen Kalender.";
+  if (!isStandaloneInstall()) return NOT_FROM_HOME_SCREEN;
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "Geht auf diesem iPhone nicht.";
+  return "";
+}
+
 async function enablePushNotifications() {
-  if (!syncEngine.isEnabled()) {
-    window.alert("Erinnerungen gehören zum Online-Kalender. Bitte richte ihn zuerst ein oder öffne den Link der Eltern.");
-    return;
-  }
-  if (!isStandaloneInstall()) {
-    window.alert('Bitte zuerst über "Zum Home-Bildschirm" installieren und die App von dort öffnen.');
-    return;
-  }
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-    window.alert("Push-Benachrichtigungen werden auf diesem Gerät nicht unterstützt.");
+  if (notificationsBlocker()) {
+    updateNotificationsUi();
     return;
   }
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
     window.alert("Benachrichtigungen wurden nicht erlaubt.");
+    updateNotificationsUi();
     return;
   }
   try {
@@ -1601,7 +1625,7 @@ async function enablePushNotifications() {
   } catch {
     window.alert("Benachrichtigungen konnten nicht aktiviert werden. Bitte später erneut versuchen.");
   }
-  updateNotificationsButtonLabel();
+  updateNotificationsUi();
 }
 
 async function disablePushNotifications() {
@@ -1617,13 +1641,20 @@ async function disablePushNotifications() {
   if (id) syncEngine.api("POST", "/api/push/unsubscribe", { id }).catch(() => {});
   localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
   localStorage.removeItem(PUSH_ENABLED_KEY);
-  updateNotificationsButtonLabel();
+  updateNotificationsUi();
 }
 
-function updateNotificationsButtonLabel() {
-  document.getElementById("notificationsBtn").textContent = isPushEnabled()
-    ? "Benachrichtigungen deaktivieren"
-    : "Benachrichtigungen aktivieren";
+function updateNotificationsUi() {
+  const on = isPushEnabled();
+  const blocker = on ? "" : notificationsBlocker();
+  const toggle = document.getElementById("notificationsBtn");
+  toggle.checked = on;
+  toggle.disabled = Boolean(blocker);
+  const what = "Am Vortag und als Zahl auf dem App-Icon.";
+  document.getElementById("notificationsHint").textContent =
+    blocker === NOT_FROM_HOME_SCREEN
+      ? `${what} ${blocker}`
+      : `${blocker ? `${blocker} ` : ""}${what} Nur vom Home-Bildschirm aus.`;
 }
 
 function populateSettingsForm() {
@@ -1634,7 +1665,6 @@ function populateSettingsForm() {
 
 function openSettings() {
   populateSettingsForm();
-  updateNotificationsButtonLabel();
   setSyncNotice("");
   const dialog = document.getElementById("settingsDialog");
   dialog.showModal();
@@ -2539,7 +2569,13 @@ function init() {
 
   document.getElementById("settingsBtn").addEventListener("click", openSettings);
   wireSettingsInputs();
-  document.getElementById("settingsDialog").addEventListener("close", closeSettings);
+  const settingsDialog = document.getElementById("settingsDialog");
+  settingsDialog.addEventListener("close", closeSettings);
+  // A tap on the dimmed backdrop lands on the <dialog> itself; the sheet's
+  // content always covers the dialog box.
+  settingsDialog.addEventListener("click", (event) => {
+    if (event.target === settingsDialog) settingsDialog.close();
+  });
   document.getElementById("shareBtn").addEventListener("click", openShareDialog);
   document.getElementById("shareDialog").addEventListener("close", closeShareDialog);
   document.getElementById("importDialog").addEventListener("close", closeImportDialog);
@@ -2553,9 +2589,11 @@ function init() {
     const ok = await askConfirm({ title: "Notiz löschen?", text: "Die Notiz wird gelöscht.", accept: "Löschen", danger: true });
     if (ok) document.getElementById("noteDialog").close("delete");
   });
-  document.getElementById("notificationsBtn").addEventListener("click", () => {
-    if (isPushEnabled()) disablePushNotifications();
-    else enablePushNotifications();
+  // The switch flips at once; enable/disable then set it to what really
+  // happened (permission refused, subscribe failed).
+  document.getElementById("notificationsBtn").addEventListener("change", (event) => {
+    if (event.target.checked) enablePushNotifications();
+    else disablePushNotifications();
   });
   document.getElementById("syncCreateBtn").addEventListener("click", createOnlineCalendar);
   document.getElementById("shareParentLinkBtn").addEventListener("click", () => shareSyncLink("parent"));

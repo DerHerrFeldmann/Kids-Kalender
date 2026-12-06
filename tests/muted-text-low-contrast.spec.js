@@ -90,7 +90,9 @@ test("settings dialog group labels and data hint stay readable against the card 
   await page.waitForSelector(".settings-dialog[open]");
 
   const { groupLabelColor, hintColor, cardBg } = await page.evaluate(() => {
-    const groupLabel = document.querySelector(".settings-dialog .group-label");
+    // Was the "Person 1" .group-label; since the grouped-list sheet the
+    // group headers ("Personen", …) are the small secondary labels.
+    const groupLabel = document.querySelector("#settingsDialog .group-header");
     const hint = document.querySelector(".settings-dialog .settings-hint");
     const dialog = document.getElementById("settingsDialog");
     return {

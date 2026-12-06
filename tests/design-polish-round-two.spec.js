@@ -36,19 +36,21 @@ test("the notes hint is not flush against the calendar card", async ({ page }) =
   expect(hint.y - (card.y + card.height)).toBeGreaterThanOrEqual(8);
 });
 
-test("the leave button sits with its own section, not the next heading", async ({ page }) => {
+// Migrated with the settings sheet: the leave row no longer floats between
+// sections — it is the only row of its own group, the last one in the sheet.
+test("the leave button sits in a group of its own, last in the sheet", async ({ page }) => {
   await open(page);
   await page.click("#settingsBtn");
-  await page.evaluate(() => (document.getElementById("syncLeaveBtn").hidden = false));
-  const gaps = await page.evaluate(() => {
+  await page.evaluate(() => (document.getElementById("syncLeaveGroup").hidden = false));
+  const r = await page.evaluate(() => {
     const btn = document.getElementById("syncLeaveBtn");
-    let above = btn.previousElementSibling;
-    while (above.offsetParent === null) above = above.previousElementSibling;
-    const below = [...document.querySelectorAll("#settingsDialog h3")].find((h) => h.textContent === "Benachrichtigungen");
-    const b = btn.getBoundingClientRect();
-    return { above: b.top - above.getBoundingClientRect().bottom, below: below.getBoundingClientRect().top - b.bottom };
+    const group = btn.closest(".group");
+    return {
+      rows: group.querySelectorAll(".row").length,
+      last: group === [...document.querySelectorAll("#settingsDialog .group")].pop(),
+    };
   });
-  expect(gaps.above).toBeLessThan(gaps.below);
+  expect(r).toEqual({ rows: 1, last: true });
 });
 
 test("settings section headings rank below the dialog title", async ({ page }) => {
@@ -60,7 +62,9 @@ test("settings section headings rank below the dialog title", async ({ page }) =
       sections: [...document.querySelectorAll("#settingsDialog h3")].map((h) => px(h)),
     };
   });
-  expect(sizes.sections).toHaveLength(4); // Online-Kalender, Benachrichtigungen, Barrierefreiheit, Daten
+  // Personen, Gemeinsamer Kalender, Erinnerung, Darstellung, Datensicherung
+  // (the Kinder-Link and trennen groups have no header, as in iOS).
+  expect(sizes.sections).toHaveLength(5);
   for (const size of sizes.sections) expect(size).toBeLessThan(sizes.title);
 });
 

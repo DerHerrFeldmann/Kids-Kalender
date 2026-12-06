@@ -123,57 +123,87 @@
     </footer>
   </div>
 
-  <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsDialogTitle" tabindex="-1">
-    <form method="dialog" class="settings-form">
-      <h2 id="settingsDialogTitle">Einstellungen</h2>
-      <div class="person-group" role="group" aria-labelledby="person1GroupLabel">
-        <span class="group-label" id="person1GroupLabel">Person 1</span>
-        <input type="text" id="p1NameInput" maxlength="20" placeholder="Name" aria-label="Name Person 1">
-        <input type="color" id="p1ColorInput" aria-label="Farbe Person 1">
+  <dialog id="settingsDialog" class="settings-dialog sheet" aria-labelledby="settingsDialogTitle" tabindex="-1">
+    <form method="dialog" class="settings-form sheet-form">
+      <div class="sheet-nav">
+        <h2 id="settingsDialogTitle">Einstellungen</h2>
+        <button type="submit" id="settingsDoneBtn" class="primary-btn sheet-done">Fertig</button>
       </div>
-      <div class="person-group" role="group" aria-labelledby="person2GroupLabel">
-        <span class="group-label" id="person2GroupLabel">Person 2</span>
-        <input type="text" id="p2NameInput" maxlength="20" placeholder="Name" aria-label="Name Person 2">
-        <input type="color" id="p2ColorInput" aria-label="Farbe Person 2">
-      </div>
+      <div class="sheet-body">
+        <section class="group" id="personsGroup" aria-labelledby="personsHeader">
+          <h3 class="group-header" id="personsHeader">Personen</h3>
+          <div class="group-card">
+            <div class="row person-row">
+              <input type="color" id="p1ColorInput" aria-label="Farbe Person 1">
+              <input type="text" id="p1NameInput" maxlength="20" placeholder="Name" aria-label="Name Person 1" autocomplete="off">
+            </div>
+            <div class="row person-row">
+              <input type="color" id="p2ColorInput" aria-label="Farbe Person 2">
+              <input type="text" id="p2NameInput" maxlength="20" placeholder="Name" aria-label="Name Person 2" autocomplete="off">
+            </div>
+          </div>
+        </section>
 
-      <h3>Online-Kalender</h3>
-      <p class="settings-hint" id="syncHint">Beide Eltern sehen und bearbeiten denselben Kalender. Kinder bekommen einen Link, mit dem sie nur ansehen können. Ein Konto ist dafür nicht nötig.</p>
-      <p class="settings-hint" id="syncAccess" hidden></p>
-      <p class="settings-hint" id="syncStatus" role="status" aria-live="polite"></p>
-      <div class="settings-actions" id="syncCreateActions">
-        <button type="button" class="secondary-btn" id="syncCreateBtn">Online speichern &amp; teilen</button>
-      </div>
-      <div class="settings-actions" id="syncParentActions" hidden>
-        <button type="button" class="secondary-btn" id="shareParentLinkBtn">Link für Eltern</button>
-        <button type="button" class="secondary-btn" id="shareKidsLinkBtn">Link für Kinder</button>
-      </div>
-      <div class="settings-actions" id="syncKeyActions" hidden>
-        <button type="button" class="secondary-btn" id="rotateKidsLinkBtn">Kinder-Link erneuern</button>
-      </div>
-      <button type="button" class="text-btn danger-btn" id="syncLeaveBtn" hidden>Auf diesem Gerät beenden</button>
+        <section class="group" aria-labelledby="syncHeader">
+          <h3 class="group-header" id="syncHeader">Gemeinsamer Kalender</h3>
+          <div class="group-card">
+            <div id="syncCreateActions">
+              <button type="button" class="row row-btn" id="syncCreateBtn">Gemeinsamen Kalender einrichten</button>
+            </div>
+            <div class="row" id="syncAccess" hidden><span class="row-label">Rolle</span> <span class="row-value"></span></div>
+            <div class="row" id="syncStatus" role="status" aria-live="polite"></div>
+            <div id="syncParentActions" hidden>
+              <button type="button" class="row row-btn" id="shareParentLinkBtn">Elternteil einladen<svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="8 7 12 3 16 7"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+              <button type="button" class="row row-btn" id="shareKidsLinkBtn">Kind einladen (nur ansehen)<svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="8 7 12 3 16 7"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+            </div>
+          </div>
+          <p class="group-footer settings-hint" id="syncHint"></p>
+        </section>
 
-      <h3>Benachrichtigungen</h3>
-      <p class="settings-hint">Erinnerung am Tag vor dem Wechsel, plus zweimal täglich (nachts und mittags) ein Countdown als Zahl auf dem App-Icon. Nur möglich, wenn die App zum Home-Bildschirm hinzugefügt und von dort geöffnet wurde.</p>
-      <div class="settings-actions">
-        <button type="button" class="secondary-btn" id="notificationsBtn">Benachrichtigungen aktivieren</button>
+        <section class="group" aria-labelledby="reminderHeader">
+          <h3 class="group-header" id="reminderHeader">Erinnerung</h3>
+          <div class="group-card">
+            <label class="row switch-row">
+              Erinnerung vor dem Wechsel
+              <input type="checkbox" role="switch" id="notificationsBtn" aria-describedby="notificationsHint">
+            </label>
+          </div>
+          <p class="group-footer settings-hint" id="notificationsHint"></p>
+        </section>
+
+        <section class="group" aria-labelledby="displayHeader">
+          <h3 class="group-header" id="displayHeader">Darstellung</h3>
+          <div class="group-card">
+            <label class="row switch-row">
+              Barrierefreiheit-Hilfen
+              <input type="checkbox" role="switch" id="a11yAidsInput" aria-describedby="a11yAidsHint">
+            </label>
+          </div>
+          <p class="group-footer settings-hint" id="a11yAidsHint">Initialen in den Tagen und stärkere Ränder, falls die Farben schwer zu unterscheiden sind. Nur auf diesem iPhone.</p>
+        </section>
+
+        <section class="group" id="backupGroup" aria-labelledby="backupHeader">
+          <h3 class="group-header" id="backupHeader">Datensicherung</h3>
+          <div class="group-card">
+            <button type="button" class="row row-btn" id="exportBtn">Sicherung exportieren…</button>
+            <button type="button" class="row row-btn" id="restoreBtn">Aus Sicherung wiederherstellen…</button>
+          </div>
+          <p class="group-footer settings-hint" id="dataHint"></p>
+        </section>
+
+        <section class="group" id="syncKeyActions" hidden>
+          <div class="group-card">
+            <button type="button" class="row row-btn" id="rotateKidsLinkBtn">Kinder-Link zurücksetzen…</button>
+          </div>
+          <p class="group-footer settings-hint">Alte Kinder-Links funktionieren danach nicht mehr.</p>
+        </section>
+
+        <section class="group" id="syncLeaveGroup" hidden>
+          <div class="group-card">
+            <button type="button" class="row row-btn destructive" id="syncLeaveBtn">Auf diesem iPhone trennen</button>
+          </div>
+        </section>
       </div>
-
-      <h3>Barrierefreiheit</h3>
-      <label class="switch-row">
-        Barrierefreiheit-Hilfen
-        <input type="checkbox" role="switch" id="a11yAidsInput" aria-describedby="a11yAidsHint">
-      </label>
-      <p class="settings-hint" id="a11yAidsHint">Initialen in den Tagen und stärkere Ränder, falls die Farben schwer zu unterscheiden sind. Nur auf diesem Gerät.</p>
-
-      <h3>Daten</h3>
-      <p class="settings-hint" id="dataHint">Ohne Online-Kalender liegt alles nur lokal auf diesem Gerät. Sichern, bevor du Safari-Daten löschst oder das Handy wechselst.</p>
-      <div class="settings-actions">
-        <button type="button" class="secondary-btn" id="restoreBtn">Wiederherstellen</button>
-        <button type="button" class="secondary-btn" id="exportBtn">Sichern</button>
-      </div>
-
-      <button type="submit" class="primary-btn">Fertig</button>
     </form>
   </dialog>
 

@@ -830,20 +830,6 @@ body.a11y-aids .day-cell.both::before {
   color: var(--muted);
 }
 
-.person-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.group-label {
-  font-size: var(--font-xs);
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
 .settings-form input[type="text"] {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
@@ -881,23 +867,6 @@ body.a11y-aids .day-cell.both::before {
 
 .settings-form input[role="switch"]:checked {
   background: radial-gradient(circle at 35.5px 50%, var(--card-bg) 12.5px, transparent 13px) var(--ink);
-}
-
-.settings-form input[type="color"] {
-  width: 100%;
-  height: 44px;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 0;
-}
-
-.settings-form input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-
-.settings-form input[type="color"]::-webkit-color-swatch {
-  border: none;
-  border-radius: var(--radius-sm);
 }
 
 .settings-hint {
@@ -983,6 +952,267 @@ body.a11y-aids .day-cell.both::before {
   color: var(--danger);
 }
 
+/* Einstellungen: an iOS sheet (slides up from the bottom, ~92% tall) with a
+   navigation bar and an inset grouped list. Everything in it saves
+   immediately, so "Fertig" only closes. */
+.sheet {
+  width: min(100%, 640px);
+  max-width: 100%;
+  height: 92dvh;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  /* Grouped page background; the group cards are --card-bg. */
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+  animation: sheet-up 350ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.sheet[open]::backdrop {
+  animation: backdrop-in 350ms ease;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet .settings-form {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+
+/* Title centred, "Fertig" top right; the empty first column balances it. */
+.sheet-nav {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  min-height: 56px;
+  padding: 0 var(--space-2);
+}
+
+.sheet .sheet-nav h2 {
+  grid-column: 2;
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+
+.sheet-nav .sheet-done {
+  grid-column: 3;
+  justify-self: end;
+  margin: 0;
+  padding: 0 var(--space-2);
+  min-width: 44px;
+  background: none;
+  color: var(--tint);
+  font-weight: 600;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Clears the home indicator (~34px) without a second safe-area rule: the
+     sheet always ends at the screen's bottom edge. */
+  padding: var(--space-2) var(--space-4) calc(var(--space-4) * 3);
+}
+
+/* Only after a visible group: a kid's device hides the first one. */
+.group:not([hidden]) ~ .group {
+  margin-top: calc(var(--space-2) * 3);
+}
+
+.sheet .group-header {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-4);
+  font-size: var(--font-sm);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+
+.group-card {
+  position: relative;
+  background: var(--card-bg);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+/* Covers the hairline under the last visible row, whichever that is
+   (rows come and go with the role). */
+.group-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--card-bg);
+  z-index: 2;
+}
+
+.sheet .group-footer {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-4);
+  font-size: var(--font-sm);
+}
+
+.group-footer:empty {
+  display: none;
+}
+
+.sheet .row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--font-md);
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.sheet .row[hidden] {
+  display: none;
+}
+
+/* Inset hairline under every row (see .group-card::after for the last). */
+.sheet .row::after {
+  content: "";
+  position: absolute;
+  left: var(--space-4);
+  right: 0;
+  bottom: 0;
+  border-top: 0.5px solid var(--line);
+  z-index: 1;
+}
+
+.row-label {
+  min-width: 0;
+}
+
+.row-value {
+  margin-left: auto;
+  text-align: right;
+  color: var(--muted);
+}
+
+.row-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.sheet .row-btn {
+  color: var(--tint);
+}
+
+.row-btn:active {
+  background: var(--chip-bg);
+}
+
+.row-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.sheet .row-btn:disabled {
+  color: var(--muted);
+}
+
+.row-glyph {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+
+.sheet .row-btn.destructive {
+  justify-content: center;
+  text-align: center;
+  color: var(--danger);
+}
+
+/* Personen: a 28px color circle (inside a 44px target) and the name inline. */
+.sheet .person-row {
+  gap: var(--space-1);
+  padding: 0 var(--space-4) 0 var(--space-2);
+}
+
+.sheet .person-row::after {
+  left: calc(var(--space-2) + 44px + var(--space-1));
+}
+
+.sheet input[type="color"] {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.sheet input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: var(--space-2);
+}
+
+.sheet input[type="color"]::-webkit-color-swatch {
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.sheet .person-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--font-md);
+}
+
+.sheet .person-row input:focus-visible {
+  outline-offset: -2px;
+}
+
+.sheet input[role="switch"]:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sheet .switch-row:has(input:disabled) {
+  color: var(--muted);
+}
+
 /* Stronger separation and secondary text: automatically with the OS
    "Kontrast erhöhen" setting, or via the opt-in Barrierefreiheit-Hilfen
    (body.a11y-aids, see initA11yAids()) for anyone who wants it without. */
@@ -1017,6 +1247,11 @@ body.a11y-aids .day-cell {
 
   .brush-group::before {
     transition: none;
+  }
+
+  .sheet[open],
+  .sheet[open]::backdrop {
+    animation: none;
   }
 }
 
@@ -1090,6 +1325,8 @@ body.read-only .readonly-note {
   position: absolute;
   width: 0;
   height: 0;
+  min-height: 0;
+  padding: 0;
   overflow: hidden;
 }
 

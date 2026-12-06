@@ -40,7 +40,10 @@ const assert = require("node:assert/strict");
 
 test.use({ serviceWorkers: "block", colorScheme: "dark" });
 
-test("settings dialog surface uses the app's --card-bg/--ink tokens, not UA Canvas colors", async ({
+// Migrated with the settings sheet: an iOS inset grouped list, so the sheet
+// itself is the grouped page background (--bg) and its group cards are
+// --card-bg. Either way: app tokens, not the UA Canvas color.
+test("settings dialog surface uses the app's --bg/--card-bg/--ink tokens, not UA Canvas colors", async ({
   page,
 }) => {
   await page.goto("/index.html");
@@ -51,16 +54,17 @@ test("settings dialog surface uses the app's --card-bg/--ink tokens, not UA Canv
   const dialogStyle = await page.evaluate(() => {
     const d = document.getElementById("settingsDialog");
     const cs = getComputedStyle(d);
-    return { bg: cs.backgroundColor, color: cs.color };
+    return { bg: cs.backgroundColor, color: cs.color, card: getComputedStyle(d.querySelector(".group-card")).backgroundColor };
   });
 
   const tokenStyle = await page.evaluate(() => {
     const probe = document.createElement("div");
-    probe.style.background = "var(--card-bg)";
+    probe.style.background = "var(--bg)";
     probe.style.color = "var(--ink)";
+    probe.style.borderColor = "var(--card-bg)";
     document.body.appendChild(probe);
     const cs = getComputedStyle(probe);
-    const result = { bg: cs.backgroundColor, color: cs.color };
+    const result = { bg: cs.backgroundColor, color: cs.color, card: cs.borderTopColor };
     probe.remove();
     return result;
   });
@@ -71,9 +75,10 @@ test("settings dialog surface uses the app's --card-bg/--ink tokens, not UA Canv
     dialogStyle.bg,
     tokenStyle.bg,
     `BUG: #settingsDialog background is ${dialogStyle.bg}, which does not match the ` +
-      `--card-bg token (${tokenStyle.bg}) - the dialog fell back to the UA Canvas color ` +
+      `--bg token (${tokenStyle.bg}) - the dialog fell back to the UA Canvas color ` +
       "instead of using the app's own surface token."
   );
+  assert.equal(dialogStyle.card, tokenStyle.card, "settings group cards must use the --card-bg token");
   assert.equal(
     dialogStyle.color,
     tokenStyle.color,

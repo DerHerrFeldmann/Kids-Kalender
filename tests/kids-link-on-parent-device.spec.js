@@ -30,11 +30,13 @@ async function parentWithKidsLink(browser) {
   return { parent, kidsLink };
 }
 
-test("a kid's device is read-only and shows 'Zugriff: Kind'; a parent opening the kids link is told why nothing changes", async ({
+// The access line is now the "Rolle" value row of the settings sheet.
+test("a kid's device is read-only and shows 'Rolle: Kind'; a parent opening the kids link is told why nothing changes", async ({
   browser,
 }) => {
   const { parent, kidsLink } = await parentWithKidsLink(browser);
-  await expect(parent.page.locator("#syncAccess")).toHaveText("Zugriff: Eltern – du kannst bearbeiten und Links teilen");
+  await expect(parent.page.locator("#syncAccess .row-label")).toHaveText("Rolle");
+  await expect(parent.page.locator("#syncAccess .row-value")).toHaveText("Elternteil");
 
   const kid = await newDevice(browser, kidsLink);
   await kid.page.waitForFunction(() => syncEngine.role() === "read");
@@ -45,14 +47,14 @@ test("a kid's device is read-only and shows 'Zugriff: Kind'; a parent opening th
   await kid.page.click("#settingsBtn");
   await expect(kid.page.locator("#syncParentActions")).toBeHidden();
   await expect(kid.page.locator("#syncKeyActions")).toBeHidden();
-  await expect(kid.page.locator("#syncAccess")).toHaveText("Zugriff: Kind – nur ansehen");
+  await expect(kid.page.locator("#syncAccess .row-value")).toHaveText("Kind (nur ansehen)");
 
   await parent.page.keyboard.press("Escape");
   const hash = new URL(kidsLink).hash;
   await parent.page.evaluate((h) => (location.hash = h), hash);
   await expect(parent.page.locator("#settingsDialog")).toHaveJSProperty("open", true);
   await expect(parent.page.locator("#syncStatus")).toHaveText(/Dieses Gerät ist schon als Elternteil verbunden – der Kinder-Link ändert hier nichts\./);
-  await expect(parent.page.locator("#syncAccess")).toContainText("Zugriff: Eltern");
+  await expect(parent.page.locator("#syncAccess .row-value")).toHaveText("Elternteil");
   expect(await parent.page.evaluate(() => syncEngine.role())).not.toBe("read");
 
   // The parent link on the same device: plain "already connected".

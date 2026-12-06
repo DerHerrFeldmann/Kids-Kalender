@@ -106,16 +106,39 @@ test("R4: keyboard-opening settings shows no UA focus ring around the dialog", a
   expect(o.style).toBe("none");
 });
 
-test("R5: color input swatch fills the well with no inner padding or border", async ({ page }) => {
+// Migrated with the settings sheet: the color well is now an iOS color
+// circle — a 28px swatch (8px wrapper padding) inside a 44px hit target,
+// with a hairline so a pastel stays visible on the white row.
+test("R5: color input is a 28px circle inside a 44px target", async ({ page }) => {
   await page.goto("/index.html");
   await page.click("#settingsBtn");
+  // getComputedStyle() can't read the swatch pseudo-elements, so their
+  // rules are read from the stylesheet; the well itself is measured.
   const s = await page.evaluate(() => {
     const el = document.querySelector('#settingsDialog input[type="color"]');
-    const w = getComputedStyle(el, "::-webkit-color-swatch-wrapper");
-    const sw = getComputedStyle(el, "::-webkit-color-swatch");
-    return { pad: w.paddingTop, border: sw.borderTopWidth, radius: sw.borderTopLeftRadius };
+    const cs = getComputedStyle(el);
+    const rules = [...document.styleSheets].flatMap((sh) => [...sh.cssRules]);
+    const rule = (sel) => rules.find((r) => r.selectorText && r.selectorText.endsWith(sel))?.style;
+    const r = el.getBoundingClientRect();
+    return {
+      w: r.width,
+      h: r.height,
+      pad: cs.paddingTop,
+      border: cs.borderTopWidth,
+      radius: cs.borderTopLeftRadius,
+      wrapperPad: rule("::-webkit-color-swatch-wrapper").padding,
+      swatchRadius: rule("::-webkit-color-swatch").borderRadius,
+    };
   });
-  expect(s).toEqual({ pad: "0px", border: "0px", radius: "10px" });
+  expect(s).toEqual({
+    w: 44,
+    h: 44,
+    pad: "0px",
+    border: "0px",
+    radius: "50%",
+    wrapperPad: "var(--space-2)", // 8px: 44 - 2 * 8 = a 28px circle
+    swatchRadius: "50%",
+  });
 });
 
 test("B1: two 20-char names at 320px do not overflow the page horizontally", async ({ page }) => {
