@@ -1323,6 +1323,12 @@ function updateSyncUi() {
   // Rewriting identical text would still re-announce the live region.
   if (note.textContent !== noteText) note.textContent = noteText;
 
+  // Non-live and separate from syncStatus: it states the role, not the latest poll.
+  const access = document.getElementById("syncAccess");
+  access.hidden = !enabled;
+  access.textContent = readOnly
+    ? "Zugriff: Kind – nur ansehen"
+    : "Zugriff: Eltern – du kannst bearbeiten und Links teilen";
   document.getElementById("syncCreateActions").hidden = enabled;
   document.getElementById("syncParentActions").hidden = !isParent;
   document.getElementById("syncKeyActions").hidden = !isParent;
@@ -1443,7 +1449,16 @@ async function handleIncomingSyncLink() {
   try {
     const alreadyJoined =
       syncEngine.isEnabled() && (syncEngine.key() === link.key || syncEngine.readKey() === link.key);
-    if (alreadyJoined) return;
+    if (alreadyJoined) {
+      // Silence would look like the link worked: say why nothing changed.
+      openSettings();
+      setSyncNotice(
+        !isReadOnly() && link.key === syncEngine.readKey()
+          ? "Dieses Gerät ist schon als Elternteil verbunden – der Kinder-Link ändert hier nichts. Zum Testen als Kind: Einstellungen → Auf diesem Gerät beenden und den Kinder-Link dann öffnen."
+          : "Dieses Gerät ist bereits mit diesem Kalender verbunden."
+      );
+      return;
+    }
 
     const hasLocalData = Object.keys(state.entries).length > 0 || Object.keys(state.notes).length > 0;
     if (hasLocalData || syncEngine.isEnabled()) {
