@@ -8,11 +8,25 @@ function locale() {
   return I18n.locale();
 }
 
-/** Monday-first short weekday names ("Mo", "Di", … / "Mon", "Tue", …), without the abbreviation dot some locales add. */
+/** Right-to-left UI (Arabic): the calendar, toolbar and swipes mirror. */
+function isRtl() {
+  return I18n.dir() === "rtl";
+}
+
+/** +1 when "later" lies to the right (LTR), -1 when it lies to the left (RTL): the next month slides in from the inline-end edge, and a swipe toward the inline-start edge goes forward. */
+function inlineSign() {
+  return isRtl() ? -1 : 1;
+}
+
+/** Monday-first short weekday names ("Mo", "Di", … / "Mon", "Tue", …), without the abbreviation dot some locales add. Where the "short" form is really the full name (Arabic: "الأربعاء"), the narrow one ("ر") as in iOS Calendar: seven full names don't fit a phone's columns. */
 function weekdaySymbols() {
-  const format = new Intl.DateTimeFormat(locale(), { weekday: "short" });
   // 1 January 2024 was a Monday.
-  return Array.from({ length: 7 }, (_, i) => format.format(new Date(2024, 0, 1 + i)).replace(/\.$/, ""));
+  const names = (weekday) => {
+    const format = new Intl.DateTimeFormat(locale(), { weekday });
+    return Array.from({ length: 7 }, (_, i) => format.format(new Date(2024, 0, 1 + i)).replace(/\.$/, ""));
+  };
+  const short = names("short");
+  return short.some((name) => name.length > 5) ? names("narrow") : short;
 }
 
 // Mirrors --outside-opacity from styles.css, which the DOM grid applies
@@ -801,11 +815,25 @@ function setDisabledKeepingFocus(button, disabled, fallbackId) {
 // badge all depend on it.
 let renderedDayKey = dateKey(new Date());
 
+/** Shrinks the large title just enough to fit beside the chevrons when the month's name is long in the active language ("septiembre de 2026"), like iOS's adjustsFontSizeToFitWidth; titles that fit keep the CSS size. */
+function fitMonthTitle() {
+  const title = document.getElementById("monthTitle");
+  title.style.fontSize = "";
+  if (title.scrollWidth <= title.clientWidth) return;
+  const size = parseFloat(getComputedStyle(title).fontSize);
+  title.style.fontSize = `${Math.floor((size * title.clientWidth) / title.scrollWidth)}px`;
+}
+
 function render() {
   renderedDayKey = dateKey(new Date());
   applyOwnerColorVars();
 
-  document.getElementById("monthTitle").textContent = monthTitle(state.displayedMonth);
+  const title = document.getElementById("monthTitle");
+  const titleText = monthTitle(state.displayedMonth);
+  if (title.textContent !== titleText) {
+    title.textContent = titleText;
+    fitMonthTitle();
+  }
   setDisabledKeepingFocus(document.getElementById("todayBtn"), isDisplayingCurrentMonth(), "nextMonth");
 
   // The weekday names only change with the language, so the row is rebuilt
@@ -998,7 +1026,7 @@ function fillOf(owner) {
   return { none: LIGHT_INK, p1: colorOf("p1"), p2: colorOf("p2") }[owner];
 }
 
-function drawCellBackground(ctx, rect, info) {
+function drawCellBackground(ctx, rect, info, rtl = false) {
   const { x, y, w, h } = rect;
   const solid = fillOf(info.owner);
   if (solid) {
@@ -1009,11 +1037,19 @@ function drawCellBackground(ctx, rect, info) {
   // both: see splitColorsFor() for how first/second are decided
   ctx.fillStyle = info.split.first;
   ctx.fillRect(x, y, w, h);
+  // The second fill: the top-right triangle (top-left in RTL), as in the
+  // CSS gradient.
   ctx.fillStyle = info.split.second;
   ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + h);
+  if (rtl) {
+    ctx.moveTo(x + w, y);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x, y + h);
+  } else {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + h);
+  }
   ctx.closePath();
   ctx.fill();
 }
@@ -1038,6 +1074,11 @@ function drawCalendarToCanvas(canvas) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
+  // RTL: the image mirrors like the app (week runs from the right, numbers
+  // top right); `start`/`end` alignment then follows ctx.direction.
+  const rtl = isRtl();
+  ctx.direction = rtl ? "rtl" : "ltr";
+  const colX = (col) => (rtl ? cols - 1 - col : col) * cellW;
 
   ctx.fillStyle = LIGHT_INK;
   ctx.fillRect(0, 0, width, height);
@@ -1049,18 +1090,20 @@ function drawCalendarToCanvas(canvas) {
   ctx.fillText(monthTitle(state.displayedMonth), width / 2, 42);
 
   // Legend: colored dot + name per parent, centered under the title.
+  // In RTL the entries run from the right, each dot right of its name.
   ctx.font = canvasFont(600, 22);
   ctx.textAlign = "left";
   const legend = ["p1", "p2"].map((b) => ({ b, name: nameOf(b), w: ctx.measureText(nameOf(b)).width }));
+  if (rtl) legend.reverse();
   const legendGap = 40;
   let lx = (width - legend.reduce((sum, e) => sum + 22 + e.w, 0) - legendGap) / 2;
   legend.forEach(({ b, name, w }) => {
     ctx.fillStyle = colorOf(b);
     ctx.beginPath();
-    ctx.arc(lx + 8, 88, 8, 0, Math.PI * 2);
+    ctx.arc(rtl ? lx + w + 14 : lx + 8, 88, 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = DARK_INK;
-    ctx.fillText(name, lx + 22, 88);
+    ctx.fillText(name, rtl ? lx : lx + 22, 88);
     lx += 22 + w + legendGap;
   });
   ctx.textAlign = "center";
@@ -1069,42 +1112,44 @@ function drawCalendarToCanvas(canvas) {
   ctx.fillStyle = "#5b5b60";
   ctx.font = canvasFont(600, 20);
   weekdaySymbols().forEach((symbol, i) => {
-    ctx.fillText(symbol, i * cellW + cellW / 2, headerH + weekdayH / 2);
+    ctx.fillText(symbol, colX(i) + cellW / 2, headerH + weekdayH / 2);
   });
 
   cells.forEach(({ date, current }, index) => {
     const col = index % 7;
     const row = Math.floor(index / 7);
-    const x = col * cellW;
+    const x = colX(col);
     const y = headerH + weekdayH + row * cellH;
+    // Inline-start / inline-end x of the cell's content, 10px / 14px in.
+    const startX = rtl ? x + cellW - 10 : x + 10;
 
     ctx.globalAlpha = current ? 1 : OUTSIDE_MONTH_OPACITY;
     const cellInfo = describeCell(date);
-    drawCellBackground(ctx, { x, y, w: cellW, h: cellH }, cellInfo);
+    drawCellBackground(ctx, { x, y, w: cellW, h: cellH }, cellInfo, rtl);
     // Same rule as applyOwnerVisual(): the number sits over the solid fill
     // (or the second triangle of a split), the note dot over the base fill.
     const numFill = cellInfo.split ? cellInfo.split.second : fillOf(cellInfo.owner);
     const dotFill = cellInfo.split ? cellInfo.split.first : numFill;
     ctx.fillStyle = inkFor(numFill);
     ctx.font = canvasFont(600, 24);
-    ctx.textAlign = "left";
+    ctx.textAlign = "start";
     ctx.textBaseline = "top";
-    ctx.fillText(String(date.getDate()), x + 10, y + 8);
+    ctx.fillText(String(date.getDate()), startX, y + 8);
     if (cellInfo.owner !== "none" && a11yAidsOn()) {
       // Same cue as .owner-mark in the app: initials over the base fill,
       // well left of the (split) note dot.
       ctx.fillStyle = inkFor(dotFill);
       ctx.font = canvasFont(700, 18);
       ctx.textBaseline = "bottom";
-      ctx.fillText(ownerGlyph(cellInfo.owner), x + 10, y + cellH - 8);
+      ctx.fillText(ownerGlyph(cellInfo.owner), startX, y + cellH - 8);
     }
     if (cellInfo.hasNote) {
       ctx.beginPath();
       ctx.fillStyle = inkFor(dotFill);
-      // On a split day the corner lies on the diagonal: shift the dot left
+      // On a split day the corner lies on the diagonal: shift the dot inward
       // into the base triangle, like .note-dot in the app.
-      if (cellInfo.split) ctx.arc(x + cellW - 36, y + cellH - 14, 5, 0, Math.PI * 2);
-      else ctx.arc(x + cellW - 14, y + cellH - 14, 5, 0, Math.PI * 2);
+      const inset = cellInfo.split ? 36 : 14;
+      ctx.arc(rtl ? x + inset : x + cellW - inset, y + cellH - 14, 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = LIGHT_INK;
@@ -2304,7 +2349,7 @@ function blendedHeight(cardHeight, peekHeight, progress) {
 
 /** Positions the live card and its preview neighbor for a given horizontal drag offset `dx`. */
 function positionSlide(card, peekCard, peekDelta, dx, width) {
-  const peekRestDx = peekDelta > 0 ? width : -width;
+  const peekRestDx = (peekDelta > 0 ? width : -width) * inlineSign();
   card.style.transform = `translateX(${dx}px)`;
   peekCard.style.transform = `translateX(${peekRestDx + dx}px)`;
 }
@@ -2336,7 +2381,7 @@ function slideToMonth(delta, fromDx = 0, existingPeekCard = null) {
   const viewport = document.getElementById("calendarViewport");
   const card = document.getElementById("calendarCard");
   const width = viewport.getBoundingClientRect().width;
-  const targetDx = delta > 0 ? -width : width;
+  const targetDx = (delta > 0 ? -width : width) * inlineSign();
 
   viewport.classList.add("sliding");
   const peekCard = existingPeekCard || buildCardContent(addMonths(state.displayedMonth, delta));
@@ -2466,7 +2511,7 @@ function initSwipeNavigation() {
     // positionSlide itself, so without this it would briefly sit stacked on
     // top of the visible card instead of hidden past the edge.
     const restWidth = viewport.getBoundingClientRect().width;
-    built.style.transform = `translateX(${delta > 0 ? restWidth : -restWidth}px)`;
+    built.style.transform = `translateX(${(delta > 0 ? restWidth : -restWidth) * inlineSign()}px)`;
     viewport.appendChild(built);
     const height = built.getBoundingClientRect().height; // measure once on build, not per move — content/height are fixed for this peek card
     const entry = { card: built, height };
@@ -2523,7 +2568,7 @@ function initSwipeNavigation() {
       // never reach the threshold at all; those get cleaned up below
       // (discardAllPeeks) once the press ends without becoming a swipe.
       if (dx !== 0 && Math.abs(dx) > Math.abs(dy)) {
-        const likelyDelta = dx < 0 ? 1 : -1;
+        const likelyDelta = dx * inlineSign() < 0 ? 1 : -1;
         if (!prewarmedDeltas.has(likelyDelta)) {
           prewarmedDeltas.add(likelyDelta);
           const pressPointerId = startPointerId;
@@ -2553,7 +2598,7 @@ function initSwipeNavigation() {
     }
     const clampedDx = Math.max(-width, Math.min(width, dx));
     lastDx = clampedDx;
-    ensurePeek(clampedDx < 0 ? 1 : -1);
+    ensurePeek(clampedDx * inlineSign() < 0 ? 1 : -1);
     viewport.style.height = `${blendedHeight(cardHeight, peekHeight, Math.abs(clampedDx) / width)}px`;
     positionSlide(card, peekCard, peekDelta, clampedDx, width);
   });
@@ -2570,10 +2615,12 @@ function initSwipeNavigation() {
       // A stray extra pointer can move dx past the threshold in a direction
       // that doesn't match the tracked preview — drop it so slideToMonth's
       // fresh replacement doesn't leave it behind in the viewport.
-      if (dx <= -SWIPE_THRESHOLD) {
+      // Toward the inline-start edge (left, or right in RTL) goes forward.
+      const forwardDx = dx * inlineSign();
+      if (forwardDx <= -SWIPE_THRESHOLD) {
         if (peekDelta !== 1) peekCard.remove();
         slideToMonth(1, dx, peekDelta === 1 ? peekCard : null);
-      } else if (dx >= SWIPE_THRESHOLD) {
+      } else if (forwardDx >= SWIPE_THRESHOLD) {
         if (peekDelta !== -1) peekCard.remove();
         slideToMonth(-1, dx, peekDelta === -1 ? peekCard : null);
       } else cancelSlide(dx, peekCard, peekDelta, width);
@@ -2654,6 +2701,7 @@ function updateLanguageUi() {
   const value = document.getElementById("languageValue");
   value.textContent = active.name;
   value.lang = active.code;
+  value.dir = active.dir;
   const choice = I18n.choice();
   for (const option of document.querySelectorAll("#languageList .choice-row")) {
     const checked = option.dataset.lang === choice;
@@ -2766,6 +2814,7 @@ function init() {
   initNotesHint();
   initSwipeNavigation();
   initPaintDragTracking();
+  window.addEventListener("resize", fitMonthTitle);
 
   document.getElementById("prevMonth").addEventListener("click", () => {
     if (!isViewportSliding()) slideToMonth(-1);
@@ -2789,7 +2838,9 @@ function init() {
   document.getElementById("p1Brush").addEventListener("click", () => setActiveBrush("p1"));
   document.getElementById("p2Brush").addEventListener("click", () => setActiveBrush("p2"));
   document.querySelector(".brush-group").addEventListener("keydown", (event) => {
-    const target = { ArrowUp: "p1", ArrowLeft: "p1", Home: "p1", ArrowDown: "p2", ArrowRight: "p2", End: "p2" }[event.key];
+    // Left/right follow the screen: in RTL p1 is the right-hand segment.
+    const [left, right] = isRtl() ? ["p2", "p1"] : ["p1", "p2"];
+    const target = { ArrowUp: "p1", ArrowLeft: left, Home: "p1", ArrowDown: "p2", ArrowRight: right, End: "p2" }[event.key];
     if (!target) return;
     event.preventDefault();
     // Selection follows focus (roving tabindex, WAI-ARIA radiogroup pattern);

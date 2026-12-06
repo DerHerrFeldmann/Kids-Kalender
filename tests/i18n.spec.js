@@ -94,8 +94,8 @@ test("I18n: device matching, plurals, interpolation and fallback", () => {
   const I18n = require(path.join(ROOT, "i18n.js"));
   for (const { code, meta, dict } of loadLocales()) I18n.register(code, meta, dict);
   expect(I18n.match(["de-AT", "en"])).toBe("de");
-  expect(I18n.match(["fr-FR", "en-GB"])).toBe("en");
-  expect(I18n.match(["fr-FR"])).toBeNull();
+  expect(I18n.match(["nl-NL", "en-GB"])).toBe("en");
+  expect(I18n.match(["nl-NL"])).toBeNull();
   expect(I18n.match(["EN_us"])).toBe("en");
   I18n.setLanguage("de");
   expect(I18n.t("handover.inDays", { name: "Mama", count: 3 })).toBe("Wechsel zu Mama in 3 Tagen");
@@ -146,6 +146,9 @@ async function newDevice(browser, { languages, lang, entries } = {}) {
   return { context, page, warnings };
 }
 
+// The picker's languages after "Automatic", in order, each in its own name.
+const PICKER_NAMES = ["English", "Deutsch", "Español", "Français", "Italiano", "Português", "Русский", "Türkçe", "Bahasa Indonesia", "한국어", "日本語", "简体中文", "हिन्दी", "العربية"];
+
 async function openSettings(page) {
   await page.click("#settingsBtn");
   await expect(page.locator("#settingsDialog")).toHaveJSProperty("open", true);
@@ -156,8 +159,8 @@ async function openPicker(page) {
   await expect(page.locator("#languageDialog")).toHaveJSProperty("open", true);
 }
 
-test("an unsupported device language (fr-FR) gets English", async ({ browser }) => {
-  const { context, page } = await newDevice(browser, { languages: ["fr-FR"] });
+test("an unsupported device language (nl-NL) gets English", async ({ browser }) => {
+  const { context, page } = await newDevice(browser, { languages: ["nl-NL"] });
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.locator("#monthTitle")).toHaveText("December 2026");
@@ -199,7 +202,7 @@ test("Einstellungen → Sprache: a row with the current language, a picker with 
   await expect(page.locator("#languageDialogTitle")).toHaveText("Sprache");
   await expect(page.locator("#languageDoneBtn")).toHaveText("Fertig");
   const rows = page.locator("#languageList .choice-row");
-  await expect(rows).toHaveText(["Automatisch", "English", "Deutsch"]);
+  await expect(rows).toHaveText(["Automatisch", ...PICKER_NAMES]);
   await expect(page.getByRole("radiogroup", { name: "Sprache" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Automatisch" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Deutsch" })).not.toBeChecked();
@@ -208,7 +211,7 @@ test("Einstellungen → Sprache: a row with the current language, a picker with 
   await expect(rows.nth(2).locator(".row-label")).toHaveAttribute("lang", "de");
   // Only the checked row shows its checkmark.
   const checks = await rows.evaluateAll((els) => els.map((e) => getComputedStyle(e.querySelector(".row-check")).visibility));
-  expect(checks).toEqual(["visible", "hidden", "hidden"]);
+  expect(checks).toEqual(["visible", ...PICKER_NAMES.map(() => "hidden")]);
   // Done closes the picker, Settings stays open underneath.
   await page.click("#languageDoneBtn");
   await expect(page.locator("#languageDialog")).toHaveJSProperty("open", false);
@@ -281,7 +284,7 @@ test("the picker follows the radiogroup keyboard pattern", async ({ browser }) =
   await openSettings(page);
   await openPicker(page);
   const tabIndexes = await page.locator("#languageList .choice-row").evaluateAll((els) => els.map((e) => e.tabIndex));
-  expect(tabIndexes).toEqual([0, -1, -1]);
+  expect(tabIndexes).toEqual([0, ...PICKER_NAMES.map(() => -1)]);
   await page.getByRole("radio", { name: "Automatisch" }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: "English" })).toBeFocused();

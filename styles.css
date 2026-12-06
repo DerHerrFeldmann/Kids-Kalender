@@ -218,7 +218,8 @@ html {
   align-items: flex-start;
   gap: var(--space-2);
   margin: var(--space-3) 0 0;
-  padding: var(--space-3) var(--space-1) var(--space-3) var(--space-4);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4) var(--space-1);
   background: var(--card-bg);
   border-radius: var(--radius-md);
 }
@@ -354,7 +355,7 @@ main {
 .month-nav {
   display: flex;
   /* The glyphs, not the 44px tap targets, line up with the card's edge. */
-  margin-right: calc(-1 * var(--space-2));
+  margin-inline-end: calc(-1 * var(--space-2));
 }
 
 /* Select-mode hint as a one-line subtitle. Its line is reserved while
@@ -393,7 +394,7 @@ body.read-only .title-subtitle {
 .calendar-card--peek {
   position: absolute;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 100%;
 }
 
@@ -458,7 +459,7 @@ body.read-only .title-subtitle {
 .note-dot {
   position: absolute;
   bottom: var(--space-1);
-  right: var(--space-1);
+  inset-inline-end: var(--space-1);
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -470,7 +471,7 @@ body.read-only .title-subtitle {
 .day-cell .num {
   position: absolute;
   top: var(--space-1);
-  left: var(--space-1);
+  inset-inline-start: var(--space-1);
   width: 24px;
   height: 20px;
   display: flex;
@@ -514,8 +515,8 @@ body.read-only .title-subtitle {
 .day-cell.both .note-dot {
   background: var(--cell-first-ink, var(--p2-ink));
   /* The bottom-right corner lies on the split diagonal, so shift the dot
-     left into the base triangle. */
-  right: var(--space-4);
+     inward into the base triangle. */
+  inset-inline-end: var(--space-4);
 }
 
 /* Opt-in non-color cue for who owns a day (WCAG 1.4.1, body.a11y-aids only —
@@ -524,7 +525,7 @@ body.read-only .title-subtitle {
 .owner-mark {
   position: absolute;
   bottom: var(--space-1);
-  left: var(--space-1);
+  inset-inline-start: var(--space-1);
   font-size: var(--font-xs);
   font-weight: 700;
   line-height: 1;
@@ -549,8 +550,8 @@ body.read-only .title-subtitle {
    dot above them instead, still inside the base triangle. Sized from the
    type step so it keeps clear under Dynamic Type too. */
 body.a11y-aids .day-cell.both .note-dot {
-  right: auto;
-  left: var(--space-1);
+  inset-inline-end: auto;
+  inset-inline-start: var(--space-1);
   bottom: calc(var(--space-1) * 2 + var(--font-xs));
 }
 
@@ -645,7 +646,7 @@ body.a11y-aids .day-cell.both .note-dot {
 }
 
 #handoverDate {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .stat-chips {
@@ -653,7 +654,7 @@ body.a11y-aids .day-cell.both .note-dot {
   flex-wrap: wrap;
   justify-content: flex-end;
   column-gap: var(--space-2);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .stat-chip {
@@ -708,7 +709,10 @@ body.a11y-aids .day-cell.both .note-dot {
    where there is nothing to select or undo — takes the centre. */
 .brush-bar {
   display: grid;
-  grid-template-columns: minmax(64px, 1fr) minmax(0, 260px) minmax(64px, 1fr);
+  /* Side columns: 64px, or as wide as the button's label ("Aujourd’hui")
+     so it never runs under the segmented control; spare width is shared
+     equally (auto tracks stretch), which keeps the control centred. */
+  grid-template-columns: minmax(64px, auto) minmax(0, 260px) minmax(64px, auto);
   grid-template-areas:
     "note note note"
     "today seg undo";
@@ -728,13 +732,13 @@ body.a11y-aids .day-cell.both .note-dot {
 #todayBtn {
   grid-area: today;
   justify-self: start;
-  margin-left: calc(-1 * var(--space-2));
+  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 #undoBtn {
   grid-area: undo;
   justify-self: end;
-  margin-right: calc(-1 * var(--space-2));
+  margin-inline-end: calc(-1 * var(--space-2));
 }
 
 /* Segmented control: a gray track with a moving thumb behind the selected
@@ -754,7 +758,7 @@ body.a11y-aids .day-cell.both .note-dot {
   position: absolute;
   top: 2px;
   bottom: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: calc(50% - 2px);
   box-sizing: border-box;
   border: 1px solid var(--segment-edge);
@@ -793,6 +797,15 @@ body.a11y-aids .day-cell.both .note-dot {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A 320px phone leaves each segment ~70px: tighter insets keep the default
+   names ("Mama", "Maman", "Mamãe") whole instead of "Ma…". */
+@media (max-width: 359px) {
+  .brush-btn {
+    gap: var(--space-1);
+    padding: 0 var(--space-1);
+  }
 }
 
 .brush-btn .dot {
@@ -961,13 +974,13 @@ dialog::backdrop {
 }
 
 .alert .dialog-head + .dialog-btn:not(:last-child) {
-  border-right: 0.5px solid var(--line);
+  border-inline-end: 0.5px solid var(--line);
 }
 
 .alert.stacked .dialog-btn,
 .alert .dialog-head + .dialog-btn:last-child {
   grid-column: 1 / -1;
-  border-right: none;
+  border-inline-end: none;
 }
 
 /* The conflict list: one entry per day, its lines left-aligned. */
@@ -980,6 +993,11 @@ dialog::backdrop {
   padding: 0;
   list-style: none;
   text-align: left;
+}
+
+/* RTL: the list's lines start at the right. */
+[dir="rtl"] .dialog-list {
+  text-align: right;
 }
 
 .dialog-list li {
@@ -1187,8 +1205,7 @@ dialog::backdrop {
 .group-card::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   bottom: 0;
   height: 1px;
   background: var(--card-bg);
@@ -1225,8 +1242,7 @@ dialog::backdrop {
 .sheet .row::after {
   content: "";
   position: absolute;
-  left: var(--space-4);
-  right: 0;
+  inset-inline: var(--space-4) 0;
   bottom: 0;
   border-top: 0.5px solid var(--line);
   z-index: 1;
@@ -1250,7 +1266,7 @@ dialog::backdrop {
   border: none;
   background: none;
   font-family: inherit;
-  text-align: left;
+  text-align: start;
   justify-content: space-between;
   cursor: pointer;
 }
@@ -1322,11 +1338,12 @@ dialog::backdrop {
 /* Personen: a 28px color circle (inside a 44px target) and the name inline. */
 .sheet .person-row {
   gap: var(--space-1);
-  padding: 0 var(--space-4) 0 var(--space-2);
+  padding-block: 0;
+  padding-inline: var(--space-2) var(--space-4);
 }
 
 .sheet .person-row::after {
-  left: calc(var(--space-2) + 44px + var(--space-1));
+  inset-inline-start: calc(var(--space-2) + 44px + var(--space-1));
 }
 
 .sheet input[type="color"] {
@@ -1387,6 +1404,40 @@ dialog::backdrop {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* --- Right-to-left (Arabic) ------------------------------------------------
+   Most of the mirroring comes for free: flex rows, the grids (toolbar,
+   title row, sheet nav bar, weekday row and day grid all flow from the
+   right) and the logical properties above. These are the parts logical
+   properties can't express: transforms, gradients and directional glyphs. */
+
+/* Chevrons and the undo arrow point along the reading direction: "previous"
+   sits at the right and points right, as in iOS. */
+[dir="rtl"] .month-nav svg,
+[dir="rtl"] #undoBtn svg {
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] .brush-group[data-active="p2"]::before {
+  transform: translateX(-100%);
+}
+
+/* The switch mirrors too: off = thumb at the right, on = at the left. */
+[dir="rtl"] .settings-form input[role="switch"] {
+  background: radial-gradient(circle at 35.5px 50%, #ffffff 12.5px, transparent 13px) var(--input-border);
+}
+
+[dir="rtl"] .settings-form input[role="switch"]:checked {
+  background: radial-gradient(circle at 15.5px 50%, #ffffff 12.5px, transparent 13px) var(--tint);
+}
+
+/* A split day is the mirror image of the LTR one: the number (now top
+   right) over the second fill, the note dot (bottom left, shifted inward)
+   over the base fill, the diagonal from top right to bottom left. */
+[dir="rtl"] .day-cell.both {
+  background: linear-gradient(to top left, transparent 50%, var(--cell-second, var(--p1-color)) 50%)
+    var(--cell-first, var(--p2-color));
 }
 
 /* Stronger separation and secondary text: automatically with the OS

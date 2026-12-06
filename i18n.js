@@ -72,6 +72,10 @@ const I18n = (() => {
     return "zh-Hans";
   }
 
+  // Deprecated primary subtags some systems still report (Android/Java gave
+  // Indonesian as "in" for years).
+  const LEGACY_PRIMARY = { in: "id", iw: "he", ji: "yi" };
+
   function codeFor(lowerCode) {
     return Object.keys(dictionaries).find((code) => code.toLowerCase() === lowerCode) || null;
   }
@@ -79,11 +83,12 @@ const I18n = (() => {
   /** Best registered language for a list of BCP 47 tags, in preference order: per tag the exact match, then its primary subtag. */
   function match(tags) {
     for (const tag of tags) {
-      const lower = String(tag || "").toLowerCase().replace(/_/g, "-");
-      if (!lower) continue;
+      const subtags = String(tag || "").toLowerCase().replace(/_/g, "-").split("-");
+      if (!subtags[0]) continue;
+      const primary = (subtags[0] = LEGACY_PRIMARY[subtags[0]] || subtags[0]);
+      const lower = subtags.join("-");
       const exact = codeFor(lower);
       if (exact) return exact;
-      const primary = lower.split("-")[0];
       if (primary === "zh") {
         const script = codeFor(chineseScript(lower).toLowerCase());
         if (script) return script;
@@ -116,9 +121,9 @@ const I18n = (() => {
   }
 
   function computeLocale(code) {
-    const primary = code.toLowerCase().split("-")[0];
-    const device = deviceTags().find((tag) => String(tag).toLowerCase().split(/[-_]/)[0] === primary);
-    const candidate = device && match([device]) === code ? device : info(code)?.locale || code;
+    // The first device tag that picks this language (e.g. ar-EG for "ar").
+    const device = deviceTags().find((tag) => match([tag]) === code);
+    const candidate = device ? String(device).replace(/_/g, "-") : info(code)?.locale || code;
     try {
       return Intl.getCanonicalLocales(candidate)[0];
     } catch {
