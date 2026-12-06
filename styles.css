@@ -435,37 +435,9 @@ main {
 
 .day-cell.both .note-dot {
   background: var(--cell-first-ink, var(--p2-ink));
-  /* The bottom-right corner lies on the split diagonal, so stack the dot
-     above the owner initials in the base triangle instead. */
-  right: auto;
-  left: var(--space-1);
-  bottom: calc(var(--space-1) + 16px);
-}
-
-/* Non-color cue for who owns a day (WCAG 1.4.1) — the owner's initial(s),
-   painted opposite the note-dot so both can coexist without overlapping. */
-.owner-mark {
-  position: absolute;
-  bottom: var(--space-1);
-  left: var(--space-1);
-  font-size: var(--font-xs);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.day-cell.p1 .owner-mark {
-  color: var(--p1-ink);
-}
-
-.day-cell.p2 .owner-mark {
-  color: var(--p2-ink);
-}
-
-.day-cell.both .owner-mark {
-  color: var(--cell-first-ink, var(--p2-ink));
+  /* The bottom-right corner lies on the split diagonal, so shift the dot
+     left into the base triangle. */
+  right: var(--space-4);
 }
 
 .day-cell.outside {

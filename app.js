@@ -612,18 +612,6 @@ function ownerLabelText(owner) {
   return "nicht zugeteilt";
 }
 
-/** First letter of a person's name, upper-cased, for the in-cell owner glyph (falls back to "?" for an empty name). */
-function ownerInitial(name) {
-  return (String(name || "").trim().charAt(0) || "?").toUpperCase();
-}
-
-/** Visible, non-color cue for who owns a day — a same-color viewer, grayscale display or B&W print still needs a way to tell owners apart (WCAG 1.4.1), so this renders the owner's initial(s) in the cell alongside the fill color. */
-function ownerGlyph(owner) {
-  if (owner === "both") return `${ownerInitial(nameOf("p1"))}${ownerInitial(nameOf("p2"))}`;
-  if (owner === "p1" || owner === "p2") return ownerInitial(nameOf(owner));
-  return "";
-}
-
 /** Applies owner-dependent classes/colors to an already-built cell — reused to repaint a cell live during a paint drag without rebuilding the whole grid. Also (re)builds the aria-label, since ownership and note presence are otherwise conveyed only by color/opacity and a bare dot. `info` lets a caller that already has describeCell(date)'s result (buildDayCell) pass it in instead of it being recomputed here. */
 function applyOwnerVisual(cell, date, info = describeCell(date)) {
   cell.classList.remove("p1", "p2", "both");
@@ -649,20 +637,6 @@ function applyOwnerVisual(cell, date, info = describeCell(date)) {
     cell.style.removeProperty("--cell-first-ink");
     cell.style.removeProperty("--cell-second-ink");
     cell.style.removeProperty("--cell-second-ink-on");
-  }
-  // See ownerGlyph() for why this exists; aria-hidden since the cell's own
-  // aria-label (built below) already announces the owner in full.
-  let mark = cell.querySelector(".owner-mark");
-  if (owner === "none") {
-    if (mark) mark.remove();
-  } else {
-    if (!mark) {
-      mark = document.createElement("span");
-      mark.className = "owner-mark";
-      mark.setAttribute("aria-hidden", "true");
-      cell.appendChild(mark);
-    }
-    mark.textContent = ownerGlyph(owner);
   }
   let label = `${formatFullDate(date)}, ${ownerLabelText(owner)}`;
   if (hasNote) label += `, Notiz: ${state.notes[key]}`;
@@ -1044,19 +1018,12 @@ function drawCalendarToCanvas(canvas) {
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(String(date.getDate()), x + 10, y + 8);
-    if (cellInfo.owner !== "none") {
-      // Same cue as .owner-mark in the app: initials, over the base fill.
-      ctx.fillStyle = inkFor(dotFill);
-      ctx.font = canvasFont(700, 18);
-      ctx.textBaseline = "bottom";
-      ctx.fillText(ownerGlyph(cellInfo.owner), x + 10, y + cellH - 8);
-    }
     if (cellInfo.hasNote) {
       ctx.beginPath();
       ctx.fillStyle = inkFor(dotFill);
-      // On a split day the corner lies on the diagonal: stack the dot above
-      // the initials inside the base triangle, like .note-dot in the app.
-      if (cellInfo.split) ctx.arc(x + 15, y + cellH - 36, 5, 0, Math.PI * 2);
+      // On a split day the corner lies on the diagonal: shift the dot left
+      // into the base triangle, like .note-dot in the app.
+      if (cellInfo.split) ctx.arc(x + cellW - 36, y + cellH - 14, 5, 0, Math.PI * 2);
       else ctx.arc(x + cellW - 14, y + cellH - 14, 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;

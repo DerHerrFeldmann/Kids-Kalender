@@ -39,7 +39,7 @@ function drawAndRecord(page) {
   });
 }
 
-test("R1: on a split day with a note, the dot is stacked above wide initials at 320px", async ({ page }) => {
+test("R1: on a split day with a note, the dot stays clear of the diagonal at 320px with long names", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await seed(page, {
     entries: { "2026-08-05": "both" },
@@ -47,36 +47,22 @@ test("R1: on a split day with a note, the dot is stacked above wide initials at 
     settings: { p1Name: "Moritz", p2Name: "Wiebke" },
   });
   const cell = page.locator('.day-cell[data-date="2026-08-05"]');
-  const m = await cell.locator(".owner-mark").boundingBox();
   const d = await cell.locator(".note-dot").boundingBox();
   const c = await cell.boundingBox();
-  const overlap = m.x < d.x + d.width && d.x < m.x + m.width && m.y < d.y + d.height && d.y < m.y + m.height;
-  expect(overlap).toBe(false);
   // Base triangle lies below the top-left/bottom-right diagonal: y/h > x/w.
   const fx = (d.x + d.width - c.x) / c.width;
   const fy = (d.y - c.y) / c.height;
   expect(fy).toBeGreaterThan(fx);
 });
 
-test("R6: share canvas draws owner initials at x+10 like the day number", async ({ page }) => {
-  await seed(page, { entries: { "2026-08-05": "p1" } });
-  const calls = await drawAndRecord(page);
-  const nums = calls.filter((c) => c.k === "text" && c.text === "5");
-  const marks = calls.filter((c) => c.k === "text" && c.text !== "5" && /^[A-ZÄÖÜ]{1,2}$/.test(c.text) && c.text !== "5");
-  const num = nums[0];
-  expect(num).toBeTruthy();
-  const mark = marks.find((c) => Math.abs(c.x - num.x) < 4);
-  expect(mark && mark.x).toBe(num.x);
-});
-
-test("R1b: share canvas stacks the split-day dot above the initials", async ({ page }) => {
+test("R1b: share canvas puts the split-day dot left of the corner, inside the base triangle", async ({ page }) => {
   await seed(page, { entries: { "2026-08-05": "both" }, notes: { "2026-08-05": "x" } });
   const calls = await drawAndRecord(page);
   const num = calls.find((c) => c.k === "text" && c.text === "5");
-  // Dot sits at the left (same column as number/initials), not near the right edge.
-  const dot = calls.find((c) => c.k === "arc" && c.x >= num.x && c.y > num.y + 24 && c.y < num.y + 200);
+  const dot = calls.find((c) => c.k === "arc");
   expect(dot).toBeTruthy();
-  expect(dot.x).toBeLessThan(num.x + 20);
+  // Cell is 108 wide: the plain corner dot sits at x0+94; the split dot is shifted left of it.
+  expect(dot.x - (num.x - 10)).toBeLessThan(94);
 });
 
 test("R2: the notes hint is about as tall as its text despite the 44px dismiss target", async ({ page }) => {

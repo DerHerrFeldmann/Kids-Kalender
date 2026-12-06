@@ -85,7 +85,7 @@ test("shared image: the note dot on a split day keeps clear of the diagonal", as
   expect(dist).toBeGreaterThanOrEqual(15);
 });
 
-test("shared image: legend, owner initials and light weekday band", async ({ page }) => {
+test("shared image: legend and light weekday band", async ({ page }) => {
   await seed(page, {
     entries: { "2026-08-05": "p1", "2026-08-06": "both" },
     settings: { p1Name: "Anna", p2Name: "Ben" },
@@ -94,8 +94,8 @@ test("shared image: legend, owner initials and light weekday band", async ({ pag
   const texts = calls.filter((c) => c.k === "text").map((c) => c.text);
   expect(texts).toContain("Anna");
   expect(texts).toContain("Ben");
-  expect(texts).toContain("A");
-  expect(texts).toContain("AB");
+  expect(texts).not.toContain("A");
+  expect(texts).not.toContain("AB");
   const rectStyles = calls.filter((c) => c.k === "rect").map((c) => c.style);
   expect(rectStyles).toContain("#ececf0");
   expect(rectStyles).not.toContain("#3a3a3f");
@@ -153,17 +153,14 @@ test("note delete and restore confirmations are danger-styled", async ({ page })
   expect(bg).toBe("rgb(215, 0, 21)");
 });
 
-test("owner initials are at least the smallest type step and stay clear of the note dot", async ({ page }) => {
+test("note dot on a split day stays in the base triangle at 320px with long names", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await seed(page, { entries: { "2026-08-05": "both" }, notes: { "2026-08-05": "x" }, settings: { p1Name: "Moritz", p2Name: "Wiebke" } });
   const cell = page.locator('.day-cell[data-date="2026-08-05"]');
-  expect(await cell.locator(".owner-mark").evaluate((e) => getComputedStyle(e).fontSize)).toBe("12px");
-  const m = await cell.locator(".owner-mark").boundingBox();
   const d = await cell.locator(".note-dot").boundingBox();
   const c = await cell.boundingBox();
-  // Stacked: the dot sits above the initials rather than beside them.
-  expect(d.y + d.height).toBeLessThanOrEqual(m.y);
-  expect(m.x + m.width).toBeLessThanOrEqual(c.x + c.width);
+  expect((d.y - c.y) / c.height).toBeGreaterThan((d.x + d.width - c.x) / c.width);
+  expect(d.x + d.width).toBeLessThanOrEqual(c.x + c.width);
 });
 
 test("inputs and buttons in one dialog share the same corner radius", async ({ page }) => {
