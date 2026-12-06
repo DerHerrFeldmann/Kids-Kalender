@@ -114,7 +114,13 @@ test("a successful restore closes the settings dialog / gives visible feedback",
   // Core assertion #2: some explicit, visible success feedback (a toast,
   // status message, etc. distinct from the confirm() the user themselves
   // triggered) must be shown so the user knows the restore worked.
-  const sawSuccessFeedback = dialogs.some((d) => d.type !== "confirm");
+  // Migrated: window.alert() is a no-op in an iOS home-screen app, so the
+  // feedback is now the in-app info alert (#infoDialog), not a native dialog.
+  const sawSuccessFeedback =
+    dialogs.length === 0 &&
+    (await page.evaluate(
+      () => document.getElementById("infoDialog").open && document.getElementById("infoDialogTitle").textContent
+    )) === "Sicherung wiederhergestellt";
   assert.ok(
     sawSuccessFeedback,
     "BUG: no success message of any kind was shown after the restore completed -- the user has no way to " +

@@ -47,9 +47,10 @@ test("the month title is 'August 2026' in normal case with a 4-digit year", asyn
   await expect(page.locator("#monthTitle")).toHaveText("September 2026");
 });
 
+// Alert redesign: the question is the alert title, the day count the message.
 for (const [count, phrase] of [
-  [1, "September 2026 übernehmen (1 Tag)?"],
-  [3, "September 2026 übernehmen (3 Tage)?"],
+  [1, "Der Link enthält 1 Tag."],
+  [3, "Der Link enthält 3 Tage."],
 ]) {
   test(`the import dialog reads naturally for ${count} day(s)`, async ({ page }) => {
     await seed(page);
@@ -61,15 +62,17 @@ for (const [count, phrase] of [
     await page.goto("about:blank");
     await page.goto(`/index.html#share=${hash}`);
     await page.waitForSelector("#importDialog[open]");
+    await expect(page.locator("#importDialogTitle")).toHaveText("September 2026 übernehmen?");
     await expect(page.locator("#importDialogText")).toContainText(phrase);
     await expect(page.locator("#importDialogText")).not.toContainText("Tag(e)");
   });
 }
 
+// Action-sheet redesign: the month is in the sheet's title.
 test("the share dialog names the month in normal case", async ({ page }) => {
   await seed(page);
   await page.click("#shareBtn");
-  await expect(page.locator("#shareDialogText")).toContainText("Nur August 2026 teilen");
+  await expect(page.locator("#shareDialogTitle")).toHaveText("August 2026 teilen");
 });
 
 test("the next Wechsel says 'morgen' when it is tomorrow", async ({ page }) => {

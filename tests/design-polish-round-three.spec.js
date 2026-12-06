@@ -113,6 +113,9 @@ function luminance(rgb) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+// Migrated with the alert/action-sheet redesign: a destructive button is
+// red TEXT (iOS text buttons), so the red must read >= 4.5:1 on the card,
+// in the alert and in the action-sheet variant.
 for (const scheme of ["light", "dark"]) {
   test(`danger confirm button is red with readable text (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
@@ -127,20 +130,22 @@ for (const scheme of ["light", "dark"]) {
         probe.remove();
         return { bg: cs.backgroundColor, fg: cs.color, danger };
       });
-    await page.evaluate(() => {
-      window.__p = askConfirm({ title: "t", text: "x", accept: "Löschen", danger: true });
-    });
-    const d = await read();
-    expect(d.bg).toBe(d.danger);
     const rgb = (s) => s.match(/\d+/g).slice(0, 3).map(Number);
-    const [l1, l2] = [luminance(rgb(d.bg)), luminance(rgb(d.fg))].sort((a, b) => b - a);
-    expect((l1 + 0.05) / (l2 + 0.05)).toBeGreaterThanOrEqual(4.5);
-    await page.click('#confirmDialog button[value="cancel"], #confirmDialog button:not(#confirmAcceptBtn)');
+    for (const kind of ["alert", "sheet"]) {
+      await page.evaluate((kind) => {
+        window.__p = askConfirm({ title: "t", text: "x", accept: "Löschen", danger: true, kind });
+      }, kind);
+      const d = await read();
+      expect(d.fg, kind).toBe(d.danger);
+      const [l1, l2] = [luminance(rgb(d.bg)), luminance(rgb(d.fg))].sort((a, b) => b - a);
+      expect((l1 + 0.05) / (l2 + 0.05), kind).toBeGreaterThanOrEqual(4.5);
+      await page.click('#confirmDialog button[value="decline"]');
+    }
     await page.evaluate(() => {
       window.__p = askConfirm({ title: "t", text: "x", accept: "OK" });
     });
     const n = await read();
-    expect(n.bg).not.toBe(n.danger);
+    expect(n.fg).not.toBe(n.danger);
   });
 }
 
@@ -149,8 +154,8 @@ test("note delete and restore confirmations are danger-styled", async ({ page })
   await page.locator('.day-cell[data-date="2026-08-05"]').focus();
   await page.keyboard.press("Space");
   await page.click("#noteDeleteBtn");
-  const bg = await page.evaluate(() => getComputedStyle(document.getElementById("confirmAcceptBtn")).backgroundColor);
-  expect(bg).toBe("rgb(215, 0, 21)");
+  const color = await page.evaluate(() => getComputedStyle(document.getElementById("confirmAcceptBtn")).color);
+  expect(color).toBe("rgb(215, 0, 21)");
 });
 
 test("note dot on a split day stays in the base triangle at 320px with long names", async ({ page }) => {
@@ -164,21 +169,21 @@ test("note dot on a split day stays in the base triangle at 320px with long name
 });
 
 // Migrated with the settings sheet: its fields are now inline in grouped
-// rows (no own corners; the color well is a circle), so the shared-radius
-// check moves to the note dialog's field and buttons, and the sheet's
-// group cards must all use one radius token.
+// rows (no own corners; the color well is a circle). Migrated again with the
+// note sheet, which is now built the same way: its field and delete row sit
+// in group cards, which must use the settings sheet's radius token.
 test("inputs and buttons in one dialog share the same corner radius", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => openNoteDialog(new Date(2026, 7, 12)));
-  const r = await page.evaluate(() => {
-    const dlg = document.getElementById("noteDialog");
-    const sel = ['input[type="text"]', ".secondary-btn", ".primary-btn"];
-    return sel.map((s) => {
-      const el = [...dlg.querySelectorAll(s)].find((e) => e.offsetParent !== null);
-      return getComputedStyle(el).borderTopLeftRadius;
-    });
+  await page.evaluate(() => {
+    state.notes["2026-08-12"] = "x";
+    openNoteDialog(new Date(2026, 7, 12));
   });
+  const r = await page.evaluate(() =>
+    [...document.querySelectorAll("#noteDialog .group-card")].map((c) => getComputedStyle(c).borderTopLeftRadius)
+  );
+  expect(r.length).toBe(2);
   expect(new Set(r).size).toBe(1);
+  expect(r[0]).toBe("10px");
   await page.keyboard.press("Escape");
   await page.click("#settingsBtn");
   const cards = await page.evaluate(() =>

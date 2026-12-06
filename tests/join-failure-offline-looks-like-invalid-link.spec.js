@@ -1,5 +1,6 @@
 // A failed join must say why: offline keeps the link to retry later, an
-// invalid link is dropped.
+// invalid link is dropped. Migrated from window.alert (a no-op in an iOS
+// home-screen app) to the in-app info alert, #infoDialog.
 const { test, expect } = require("@playwright/test");
 
 test.use({ serviceWorkers: "block" });
@@ -7,17 +8,18 @@ test.use({ serviceWorkers: "block" });
 const KEY = "a".repeat(43);
 
 async function openLink(page, respond) {
-  const alerts = [];
+  let native = 0;
   page.on("dialog", (d) => {
-    alerts.push(d.message());
+    native++;
     d.dismiss();
   });
   await page.addInitScript(() => (window.KK_API_BASE = "http://127.0.0.1:8787"));
   await page.route("http://127.0.0.1:8787/api/**", respond);
   await page.goto(`/index.html#k=${KEY}`);
   await page.waitForSelector("#dayGrid .day-cell");
-  await expect.poll(() => alerts.length).toBe(1);
-  return alerts[0];
+  await expect(page.locator("#infoDialog")).toHaveJSProperty("open", true);
+  expect(native).toBe(0);
+  return page.locator("#infoDialog").textContent();
 }
 
 test("offline: says there is no connection and keeps the link", async ({ page }) => {

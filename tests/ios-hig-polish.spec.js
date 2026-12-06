@@ -69,26 +69,30 @@ test("controls meet the 44px touch target", async ({ page }) => {
       brush: h(document.querySelector(".brush-btn")),
       color: h(document.querySelector('.settings-form input[type="color"]')),
       primary: mk("primary-btn"),
-      secondary: mk("secondary-btn"),
-      text: mk("text-btn"),
+      // Dialog redesign: alert/action-sheet buttons and nav-bar buttons
+      // replaced .secondary-btn/.text-btn.
+      dialog: mk("dialog-btn"),
+      nav: mk("nav-btn"),
     };
   });
   for (const [k, v] of Object.entries(heights)) expect(v, k).toBeGreaterThanOrEqual(44);
 });
 
+// Once per bottom-anchored surface: the toolbar and the action sheet (which
+// replaces it on screen while open), never twice on the same one.
 test("bottom safe-area inset is applied exactly once", async ({ page }) => {
-  const n = await page.evaluate(() => {
-    let c = 0;
+  const hits = await page.evaluate(() => {
+    const out = [];
     for (const sheet of document.styleSheets)
       for (const r of sheet.cssRules)
-        if (r.style && /safe-area-inset-bottom/.test(r.cssText)) c++;
-    return c;
+        if (r.style && /safe-area-inset-bottom/.test(r.cssText)) out.push(r.selectorText);
+    return out;
   });
-  expect(n).toBe(1);
+  expect(hits.sort()).toEqual([".action-sheet", ".brush-bar"]);
 });
 
 test("buttons give pressed feedback", async ({ page }) => {
-  const sels = [".primary-btn", ".secondary-btn", ".today-btn", ".text-btn", ".notes-hint-dismiss"];
+  const sels = [".primary-btn", ".dialog-btn", ".nav-btn", ".today-btn", ".notes-hint-dismiss"];
   for (const s of sels) {
     await page.evaluate((s) => {
       const b = document.createElement("button");

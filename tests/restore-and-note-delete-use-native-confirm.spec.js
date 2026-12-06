@@ -24,7 +24,8 @@ test("deleting a note asks through the in-app dialog, not window.confirm", async
   expect(native).toBe(0);
 });
 
-test("restoring while online warns that the online calendar is replaced for everyone", async ({ page }) => {
+// Wording: "gemeinsamer Kalender", like the settings sheet.
+test("restoring while online warns that the shared calendar is replaced for everyone", async ({ page }) => {
   await page.goto("/index.html");
   await page.waitForSelector("#dayGrid .day-cell");
   await page.evaluate(() => {
@@ -37,5 +38,5 @@ test("restoring while online warns that the online calendar is replaced for ever
   const backupPath = path.join(os.tmpdir(), `kk-confirm-${Date.now()}.json`);
   fs.writeFileSync(backupPath, JSON.stringify({ entries: {} }));
   await page.locator("#restoreInput").setInputFiles(backupPath);
-  await expect(page.locator("#confirmDialogText")).toContainText("Online-Kalender");
+  await expect(page.locator("#confirmDialogText")).toContainText("gemeinsame Kalender");
 });

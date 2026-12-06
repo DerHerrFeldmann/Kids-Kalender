@@ -941,11 +941,7 @@ function refreshChrome() {
     handoverPlaceholder.style.display = "none";
     document.getElementById("handoverDot").style.background = color;
     document.getElementById("handoverLabel").textContent = `Wechsel zu ${name} ${relativeDayText(handover.date)}`;
-    document.getElementById("handoverDate").textContent = handover.date.toLocaleDateString(LOCALE, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    });
+    document.getElementById("handoverDate").textContent = formatShortDate(handover.date);
   } else {
     handoverRow.style.display = "none";
     handoverPlaceholder.style.display = "";
@@ -1232,17 +1228,48 @@ function showDialogAndWait(dialog) {
   });
 }
 
-async function askConfirm({ title, text, accept, danger = false }) {
+// kind "alert": a centred question the app asks (restore, open a calendar).
+// kind "sheet": an action sheet from the bottom for a destructive step the
+// user started themselves (delete a note, disconnect); its red row is the
+// accept button and Abbrechen sits apart, last.
+async function askConfirm({ title, text, accept, danger = false, kind = "alert" }) {
+  const dialog = document.getElementById("confirmDialog");
+  const acceptBtn = document.getElementById("confirmAcceptBtn");
+  const cancelBtn = dialog.querySelector('button[value="decline"]');
+  const sheet = kind === "sheet";
+  // Two buttons share a 270px alert only while the label fits half of it.
+  const stacked = !sheet && accept.length > 13;
   document.getElementById("confirmDialogTitle").textContent = title;
   document.getElementById("confirmDialogText").textContent = text;
-  document.getElementById("confirmAcceptBtn").textContent = accept;
-  document.getElementById("confirmAcceptBtn").classList.toggle("danger", danger);
-  return (await showDialogAndWait(document.getElementById("confirmDialog"))) === "accept";
+  acceptBtn.textContent = accept;
+  acceptBtn.classList.toggle("danger", danger);
+  // The bold button is the one to take without thinking: the action itself,
+  // unless that destroys something — then Abbrechen.
+  acceptBtn.classList.toggle("preferred", !danger);
+  cancelBtn.classList.toggle("preferred", danger);
+  dialog.classList.toggle("alert", !sheet);
+  dialog.classList.toggle("action-sheet", sheet);
+  dialog.classList.toggle("stacked", stacked);
+  // Side by side Abbrechen is on the left; stacked or in a sheet it is last.
+  if (sheet || stacked) acceptBtn.after(cancelBtn);
+  else acceptBtn.before(cancelBtn);
+  return (await showDialogAndWait(dialog)) === "accept";
+}
+
+// A one-button alert for errors and notices; window.alert() shows nothing in
+// an iOS home-screen app. `detail` is shown selectable (e.g. a link to copy).
+function askInfo({ title, text = "", detail = "" }) {
+  document.getElementById("infoDialogTitle").textContent = title;
+  document.getElementById("infoDialogText").textContent = text;
+  const detailEl = document.getElementById("infoDialogDetail");
+  detailEl.textContent = detail;
+  detailEl.hidden = !detail;
+  return showDialogAndWait(document.getElementById("infoDialog"));
 }
 
 function describeSyncKey(key) {
   const match = SYNC_DAY_KEY_RE.exec(key);
-  return match ? formatFullDate(parseDateKey(match[1])) : "Einstellungen";
+  return match ? formatFullDate(parseDateKey(match[1])) : "Namen und Farben";
 }
 
 function describeSyncValue(value) {
@@ -1253,14 +1280,27 @@ function describeSyncValue(value) {
 // Dismissing the dialog (Escape) counts as "keep the other version": that
 // never overwrites anybody's data.
 async function resolveSyncConflicts(conflicts) {
-  const lines = conflicts.slice(0, SYNC_CONFLICT_DATES_SHOWN).map((c) =>
-    c.key === "settings"
-      ? describeSyncKey(c.key)
-      : `${describeSyncKey(c.key)} – deine: ${describeSyncValue(c.mine)} / andere: ${describeSyncValue(c.theirs)}`
-  );
-  const more = conflicts.length > lines.length ? `\nund ${conflicts.length - lines.length} weitere` : "";
-  document.getElementById("conflictDialogText").textContent =
-    `Das hat inzwischen jemand anderes geändert:\n${lines.join("\n")}${more}\nWelche Version soll gelten?`;
+  const el = (tag, text, className) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const shown = conflicts.slice(0, SYNC_CONFLICT_DATES_SHOWN);
+  const items = shown.map((c) => {
+    const item = el("li", "");
+    item.append(el("span", describeSyncKey(c.key), "dialog-list-title"));
+    if (c.key !== "settings") {
+      item.append(el("span", `deine: ${describeSyncValue(c.mine)}`), el("span", `andere: ${describeSyncValue(c.theirs)}`));
+    }
+    return item;
+  });
+  if (conflicts.length > shown.length) items.push(el("li", `und ${conflicts.length - shown.length} weitere`));
+  const list = el("ul", "", "dialog-list");
+  list.append(...items);
+  document
+    .getElementById("conflictDialogText")
+    .replaceChildren(el("p", "Das hat inzwischen jemand anderes geändert:"), list, el("p", "Welche Änderung soll gelten?"));
   const choice = await showDialogAndWait(document.getElementById("conflictDialog"));
   return choice === "mine" ? "mine" : "theirs";
 }
@@ -1412,7 +1452,7 @@ async function shareUrl(url, title) {
     await navigator.clipboard.writeText(url);
     return "copied";
   } catch {
-    window.prompt("Link kopieren:", url);
+    await askInfo({ title: "Link kopieren", text: "Halte den Link gedrückt, um ihn zu kopieren.", detail: url });
     return "manual";
   }
 }
@@ -1472,6 +1512,8 @@ async function leaveOnlineCalendar() {
     title: "Auf diesem iPhone trennen?",
     text: "Die Einträge bleiben auf diesem iPhone, werden aber nicht mehr mit dem gemeinsamen Kalender abgeglichen. Der gemeinsame Kalender selbst bleibt bestehen.",
     accept: "Trennen",
+    danger: true,
+    kind: "sheet",
   });
   if (!ok) return;
   // Must run before leave(): the unsubscribe request needs the calendar key,
@@ -1507,7 +1549,7 @@ async function handleIncomingSyncLink() {
     if (hasLocalData || syncEngine.isEnabled()) {
       const ok = await askConfirm({
         title: "Kalender öffnen?",
-        text: "Die Einträge auf diesem Gerät werden durch den geteilten Kalender ersetzt. Falls nötig, sichere sie vorher unter Einstellungen → Sicherung exportieren.",
+        text: "Die Einträge auf diesem iPhone werden durch den gemeinsamen Kalender ersetzt. Falls nötig, sichere sie vorher unter Einstellungen → Sicherung exportieren.",
         accept: "Öffnen",
         danger: true,
       });
@@ -1518,10 +1560,11 @@ async function handleIncomingSyncLink() {
     } catch (err) {
       // Offline is not the link's fault: keep it so opening the app again retries.
       keepLink = err.kind === "offline";
-      window.alert(
+      // Not awaited: an invalid link is dropped now, not once the alert is answered.
+      askInfo(
         keepLink
-          ? "Keine Verbindung – bitte erneut öffnen, sobald du online bist."
-          : "Link ungültig – bitte bei den Eltern einen neuen Link holen."
+          ? { title: "Keine Verbindung", text: "Öffne den Link noch mal, sobald du online bist." }
+          : { title: "Link ungültig", text: "Lass dir von den Eltern einen neuen Link schicken." }
       );
       return;
     }
@@ -1608,8 +1651,8 @@ async function enablePushNotifications() {
   }
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
-    window.alert("Benachrichtigungen wurden nicht erlaubt.");
     updateNotificationsUi();
+    await askInfo({ title: "Mitteilungen nicht erlaubt", text: "Du kannst sie in den iPhone-Einstellungen erlauben." });
     return;
   }
   try {
@@ -1623,7 +1666,7 @@ async function enablePushNotifications() {
     localStorage.setItem(PUSH_ENABLED_KEY, "1");
     syncPushHandoversDebounced();
   } catch {
-    window.alert("Benachrichtigungen konnten nicht aktiviert werden. Bitte später erneut versuchen.");
+    await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Das hat nicht geklappt. Versuch es später noch mal." });
   }
   updateNotificationsUi();
 }
@@ -1739,22 +1782,42 @@ function formatFullDate(date) {
   return date.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
+// "Sa., 12. Dez."
+function formatShortDate(date) {
+  return date.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+}
+
 function openNoteDialog(date) {
   const readOnly = isReadOnly();
+  const note = state.notes[dateKey(date)] || "";
   // Read-only viewers can read a note but have nothing to do on an empty day.
-  if (readOnly && !state.notes[dateKey(date)]) return;
+  if (readOnly && !note) return;
   noteEditingDate = date;
   const dialog = document.getElementById("noteDialog");
-  document.getElementById("noteInput").readOnly = readOnly;
+  const input = document.getElementById("noteInput");
+  input.readOnly = readOnly;
+  input.value = note;
+  // A viewer gets the note as plain (wrapping) text, not a field.
+  input.closest(".row").hidden = readOnly;
+  const readText = document.getElementById("noteReadText");
+  readText.textContent = note;
+  readText.hidden = !readOnly;
   dialog.querySelector('button[value="save"]').hidden = readOnly;
-  dialog.querySelector('button[value="cancel"]').textContent = readOnly ? "Schließen" : "Abbrechen";
+  // Nothing to cancel for a viewer: the only button is "Fertig", on the right.
+  const cancelBtn = dialog.querySelector('button[value="cancel"]');
+  cancelBtn.textContent = readOnly ? "Fertig" : "Abbrechen";
+  cancelBtn.classList.toggle("nav-btn-start", !readOnly);
+  cancelBtn.classList.toggle("nav-btn-end", readOnly);
   // Escape-to-cancel leaves returnValue untouched, so it must be cleared
   // here — otherwise a stale "save" from a previous visit would replay.
   dialog.returnValue = "";
-  document.getElementById("noteDialogTitle").textContent = formatFullDate(date);
-  document.getElementById("noteInput").value = state.notes[dateKey(date)] || "";
-  document.getElementById("noteDeleteBtn").hidden = readOnly || !state.notes[dateKey(date)];
+  document.getElementById("noteDialogTitle").textContent = formatShortDate(date);
+  const deleteBtn = document.getElementById("noteDeleteBtn");
+  deleteBtn.hidden = readOnly || !note;
+  document.getElementById("noteDeleteGroup").hidden = deleteBtn.hidden;
   dialog.showModal();
+  // The field autofocuses for editing; a viewer has nothing to type into.
+  if (readOnly) dialog.focus();
 }
 
 function closeNoteDialog() {
@@ -1824,19 +1887,18 @@ function handleRestoreFile(event) {
     try {
       data = JSON.parse(reader.result);
     } catch {
-      window.alert("Diese Datei sieht nicht wie eine gültige Sicherung aus.");
-      return;
+      data = null;
     }
     if (!data || typeof data.entries !== "object") {
-      window.alert("Diese Datei sieht nicht wie eine gültige Sicherung aus.");
+      await askInfo({ title: "Keine gültige Sicherung", text: "Diese Datei sieht nicht wie eine Sicherung aus." });
       return;
     }
     const ok = await askConfirm({
       title: "Sicherung wiederherstellen?",
       text: syncEngine.isEnabled()
-        ? "Aktuelle Kalendereinträge und Einstellungen werden durch die Sicherung ersetzt. Auch der Online-Kalender wird für alle ersetzt, die den Link haben."
-        : "Aktuelle Kalendereinträge und Einstellungen durch die Sicherung ersetzen?",
-      accept: "Wiederherstellen",
+        ? "Deine Einträge und Einstellungen werden durch die Sicherung ersetzt. Auch der gemeinsame Kalender wird für alle ersetzt, die den Link haben."
+        : "Deine Einträge und Einstellungen werden durch die Sicherung ersetzt.",
+      accept: "Ersetzen",
       danger: true,
     });
     if (!ok) return;
@@ -1870,8 +1932,11 @@ function handleRestoreFile(event) {
       state.notes = prevNotes;
       state.splitOrder = prevSplitOrder;
       state.settings = prevSettings;
-      window.alert("Sicherung konnte nicht gespeichert werden (vermutlich zu groß für den verfügbaren Speicher).");
       render();
+      await askInfo({
+        title: "Wiederherstellen fehlgeschlagen",
+        text: "Die Sicherung ist vermutlich zu groß für den Speicher. Deine Einträge sind unverändert.",
+      });
       return;
     }
     populateSettingsForm();
@@ -1880,7 +1945,7 @@ function handleRestoreFile(event) {
     // just updated, and the user would have no way to tell anything changed.
     document.getElementById("settingsDialog").close();
     render();
-    window.alert("Sicherung wiederhergestellt.");
+    askInfo({ title: "Sicherung wiederhergestellt" });
   };
   reader.readAsText(file);
 }
@@ -1942,9 +2007,9 @@ async function shareMonthLink() {
   }
   try {
     await navigator.clipboard.writeText(url);
-    window.alert("Link kopiert – zum Verschicken einfügen.");
+    await askInfo({ title: "Link kopiert", text: "Zum Verschicken in eine Nachricht einfügen." });
   } catch {
-    window.prompt("Link kopieren:", url);
+    await askInfo({ title: "Link kopieren", text: "Halte den Link gedrückt, um ihn zu kopieren.", detail: url });
   }
 }
 
@@ -2020,9 +2085,10 @@ function handleIncomingShare() {
   pendingSharePayload = payload;
   const monthLabel = monthTitle(new Date(payload.y, payload.m - 1, 1));
   const dayCount = Object.keys(asPlainObjectOrFallback(payload.entries, {})).length;
+  document.getElementById("importDialogTitle").textContent = `${monthLabel} übernehmen?`;
   document.getElementById("importDialogText").textContent =
-    `${monthLabel} übernehmen (${formatDays(dayCount)})? Bestehende Einträge in diesem Monat werden dabei ersetzt.${
-      syncEngine.isEnabled() ? " Auch im Online-Kalender für alle mit dem Link." : ""
+    `Der Link enthält ${formatDays(dayCount)}. Deine Einträge in diesem Monat werden dabei ersetzt.${
+      syncEngine.isEnabled() ? " Auch im gemeinsamen Kalender für alle mit dem Link." : ""
     }`;
   const dialog = document.getElementById("importDialog");
   dialog.returnValue = "";
@@ -2044,10 +2110,18 @@ function closeImportDialog() {
   pendingSharePayload = null;
 }
 
+// The data link only helps someone who keeps their own calendar: with a
+// shared calendar (or on a kid's read-only device) everybody already has the
+// data, so the picture is the only thing left to share.
+function onShareBtnClick() {
+  if (syncEngine.isEnabled()) shareCalendar();
+  else openShareDialog();
+}
+
 function openShareDialog() {
   const dialog = document.getElementById("shareDialog");
   dialog.returnValue = "";
-  document.getElementById("shareDialogMonth").textContent = monthTitle(state.displayedMonth);
+  document.getElementById("shareDialogTitle").textContent = `${monthTitle(state.displayedMonth)} teilen`;
   dialog.showModal();
   // Avoid auto-focusing "Als Bild" (default first-focusable behaviour of
   // showModal()), which draws a :focus-visible ring around it even though
@@ -2571,12 +2645,16 @@ function init() {
   wireSettingsInputs();
   const settingsDialog = document.getElementById("settingsDialog");
   settingsDialog.addEventListener("close", closeSettings);
-  // A tap on the dimmed backdrop lands on the <dialog> itself; the sheet's
-  // content always covers the dialog box.
-  settingsDialog.addEventListener("click", (event) => {
-    if (event.target === settingsDialog) settingsDialog.close();
-  });
-  document.getElementById("shareBtn").addEventListener("click", openShareDialog);
+  // Sheets and action sheets close on a tap on the dimmed backdrop, which
+  // lands on the <dialog> itself (their content covers the dialog box).
+  // Alerts don't: they wait for an answer.
+  for (const dialog of document.querySelectorAll("dialog")) {
+    dialog.addEventListener("click", (event) => {
+      const dismissable = dialog.classList.contains("sheet") || dialog.classList.contains("action-sheet");
+      if (event.target === dialog && dismissable) dialog.close();
+    });
+  }
+  document.getElementById("shareBtn").addEventListener("click", onShareBtnClick);
   document.getElementById("shareDialog").addEventListener("close", closeShareDialog);
   document.getElementById("importDialog").addEventListener("close", closeImportDialog);
 
@@ -2586,7 +2664,13 @@ function init() {
   // dialog and delete the note.
   document.getElementById("noteDeleteBtn").addEventListener("click", async (event) => {
     event.preventDefault();
-    const ok = await askConfirm({ title: "Notiz löschen?", text: "Die Notiz wird gelöscht.", accept: "Löschen", danger: true });
+    const ok = await askConfirm({
+      title: "Notiz löschen?",
+      text: "Das lässt sich nicht rückgängig machen.",
+      accept: "Notiz löschen",
+      danger: true,
+      kind: "sheet",
+    });
     if (ok) document.getElementById("noteDialog").close("delete");
   });
   // The switch flips at once; enable/disable then set it to what really

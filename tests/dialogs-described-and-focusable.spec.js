@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 
 test.use({ serviceWorkers: "block" });
 
-for (const id of ["shareDialog", "importDialog", "conflictDialog", "confirmDialog"]) {
+for (const id of ["shareDialog", "importDialog", "conflictDialog", "confirmDialog", "infoDialog"]) {
   test(`#${id} has aria-describedby pointing at existing text`, async ({ page }) => {
     await page.goto("/index.html");
     const ok = await page.evaluate((id) => {
@@ -16,7 +16,7 @@ for (const id of ["shareDialog", "importDialog", "conflictDialog", "confirmDialo
   });
 }
 
-for (const id of ["shareDialog", "importDialog"]) {
+for (const id of ["shareDialog", "importDialog", "conflictDialog", "confirmDialog", "infoDialog", "noteDialog"]) {
   test(`#${id} is programmatically focusable`, async ({ page }) => {
     await page.goto("/index.html");
     await expect(page.locator(`#${id}`)).toHaveAttribute("tabindex", "-1");

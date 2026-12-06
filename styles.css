@@ -255,11 +255,10 @@ html {
 }
 
 .primary-btn:active,
-.secondary-btn:active,
+.nav-btn:active,
 .today-btn:active,
 .bar-text-btn:active,
 .brush-btn:active,
-.text-btn:active,
 .notes-hint-dismiss:active {
   opacity: 0.7;
 }
@@ -275,9 +274,8 @@ html {
 .brush-btn:focus-visible,
 .day-cell:focus-visible,
 .primary-btn:focus-visible,
-.secondary-btn:focus-visible,
+.nav-btn:focus-visible,
 .settings-form input:focus-visible,
-.text-btn:focus-visible,
 .notes-hint-dismiss:focus-visible,
 .bar-text-btn:focus-visible,
 .today-btn:focus-visible {
@@ -779,23 +777,20 @@ body.a11y-aids .day-cell.both::before {
   display: inline-block;
 }
 
-.settings-dialog {
+dialog {
   border: none;
-  border-radius: var(--radius-lg);
   padding: 0;
-  width: min(340px, 90vw);
-  background: var(--card-bg);
   color: var(--ink);
 }
 
 /* Focused programmatically on open (see openSettings()); a ring around the
    whole dialog is noise. */
-.settings-dialog:focus,
-.settings-dialog:focus-visible {
+dialog:focus,
+dialog:focus-visible {
   outline: none;
 }
 
-.settings-dialog::backdrop {
+dialog::backdrop {
   background: rgba(0, 0, 0, 0.35);
 }
 
@@ -876,31 +871,7 @@ body.a11y-aids .day-cell.both::before {
   line-height: 1.4;
 }
 
-.settings-actions {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.settings-actions[hidden] {
-  display: none;
-}
-
-/* Speichern comes first in the markup so pressing Enter in the note field
-   submits it (browsers implicit-submit the first submit button in DOM
-   order) — `order` puts Löschen back on the left visually. */
-.settings-actions .secondary-btn {
-  flex: 1;
-  order: 1;
-}
-
-.settings-actions .primary-btn {
-  flex: 1;
-  order: 2;
-  margin-top: 0;
-}
-
-.primary-btn,
-.secondary-btn {
+.primary-btn {
   appearance: none;
   -webkit-appearance: none;
   border: none;
@@ -910,46 +881,203 @@ body.a11y-aids .day-cell.both::before {
   font-size: var(--font-md);
   font-weight: 600;
   font-family: inherit;
-}
-
-.primary-btn.danger {
-  background: var(--danger);
-  color: var(--danger-ink);
-}
-
-.primary-btn {
-  margin-top: var(--space-2);
   background: var(--ink);
   color: var(--card-bg);
 }
 
-.secondary-btn {
-  background: var(--chip-bg);
-  color: var(--ink);
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-/* De-emphasised destructive action: a plain text button, not a full-width
-   button competing visually with Speichern/Abbrechen. */
-.text-btn {
-  display: block;
-  width: 100%;
-  margin-top: calc(-1 * var(--space-2));
-  background: none;
-  border: none;
-  appearance: none;
-  -webkit-appearance: none;
-  font-family: inherit;
+/* --- Alerts and action sheets ---------------------------------------------
+   One markup for both: .dialog-head (title + message), then .dialog-btn text
+   buttons separated by hairlines. Tinted by default, .danger red, .preferred
+   bold (the safe or expected answer). */
+.dialog-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.dialog-head {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: var(--font-md);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dialog-head p,
+.dialog-message {
+  margin: var(--space-1) 0 0;
   font-size: var(--font-sm);
-  padding: var(--space-2);
-  min-height: 44px;
+  line-height: 1.35;
 }
 
-.text-btn[hidden] {
+.dialog-head p:empty {
   display: none;
 }
 
-.danger-btn {
+.dialog-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-top: 0.5px solid var(--line);
+  border-radius: 0;
+  background: var(--card-bg);
+  font-family: inherit;
+  font-size: var(--font-md);
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--tint);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.dialog-btn.preferred {
+  font-weight: 600;
+}
+
+.dialog-btn.danger {
   color: var(--danger);
+}
+
+.dialog-btn:active {
+  background: var(--chip-bg);
+}
+
+.dialog-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+/* Alert: 270px card in the middle, buttons side by side with a vertical
+   hairline, or one per row (.stacked, a single button). */
+.alert {
+  width: min(270px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+  background: var(--card-bg);
+}
+
+.alert[open] {
+  animation: alert-in 200ms ease-out;
+}
+
+.alert .dialog-head {
+  padding: calc(var(--space-4) + var(--space-1)) var(--space-4) var(--space-4);
+}
+
+.alert .dialog-head + .dialog-btn:not(:last-child) {
+  border-right: 0.5px solid var(--line);
+}
+
+.alert.stacked .dialog-btn,
+.alert .dialog-head + .dialog-btn:last-child {
+  grid-column: 1 / -1;
+  border-right: none;
+}
+
+/* The conflict list: one entry per day, its lines left-aligned. */
+.dialog-message p {
+  margin: 0;
+}
+
+.dialog-list {
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.dialog-list li {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) 0;
+}
+
+.dialog-list-title {
+  font-weight: 600;
+}
+
+/* A link to copy by hand: the one selectable text in the app. */
+.dialog-detail {
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+  -webkit-touch-callout: default;
+}
+
+/* Action sheet: anchored at the bottom, a card of choices and a separate
+   Abbrechen card below it. */
+.action-sheet {
+  width: min(100%, 640px);
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto auto 0;
+  /* Sits on the screen's bottom edge, so it clears the home indicator itself. */
+  padding: 0 var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: transparent;
+  overflow-y: auto;
+}
+
+.action-sheet[open] {
+  animation: sheet-up 350ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.action-sheet[open]::backdrop {
+  animation: backdrop-in 350ms ease;
+}
+
+.action-sheet .dialog-form {
+  grid-template-columns: 1fr;
+}
+
+.action-sheet .dialog-head {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--card-bg);
+  color: var(--muted);
+}
+
+.action-sheet .dialog-head h2 {
+  font-size: var(--font-sm);
+}
+
+.action-sheet .dialog-btn {
+  min-height: 56px;
+  font-size: var(--font-lg);
+}
+
+.action-sheet .dialog-btn:has(+ .dialog-cancel) {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.action-sheet .dialog-cancel {
+  margin-top: var(--space-2);
+  border-top: none;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: scale(1.1);
+  }
 }
 
 /* Einstellungen: an iOS sheet (slides up from the bottom, ~92% tall) with a
@@ -1008,19 +1136,37 @@ body.a11y-aids .day-cell.both::before {
 
 .sheet .sheet-nav h2 {
   grid-column: 2;
+  grid-row: 1;
   font-size: var(--font-md);
   font-weight: 600;
 }
 
-.sheet-nav .sheet-done {
+.sheet-nav .sheet-done,
+.nav-btn {
   grid-column: 3;
+  grid-row: 1;
   justify-self: end;
   margin: 0;
   padding: 0 var(--space-2);
   min-width: 44px;
+  min-height: 44px;
+  border: none;
   background: none;
+  font-family: inherit;
+  font-size: var(--font-md);
   color: var(--tint);
   font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-btn[hidden] {
+  display: none;
+}
+
+.nav-btn.nav-btn-start {
+  grid-column: 1;
+  justify-self: start;
+  font-weight: 400;
 }
 
 .sheet-body {
@@ -1081,6 +1227,7 @@ body.a11y-aids .day-cell.both::before {
 .sheet .row {
   position: relative;
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: var(--space-3);
   min-height: 44px;
@@ -1188,7 +1335,7 @@ body.a11y-aids .day-cell.both::before {
   border-radius: 50%;
 }
 
-.sheet .person-row input[type="text"] {
+.sheet .row input[type="text"] {
   flex: 1;
   min-width: 0;
   min-height: 44px;
@@ -1200,7 +1347,7 @@ body.a11y-aids .day-cell.both::before {
   font-size: var(--font-md);
 }
 
-.sheet .person-row input:focus-visible {
+.sheet .row input:focus-visible {
   outline-offset: -2px;
 }
 
@@ -1211,6 +1358,19 @@ body.a11y-aids .day-cell.both::before {
 
 .sheet .switch-row:has(input:disabled) {
   color: var(--muted);
+}
+
+/* Note: the field is the row (the 44px input is the height); a viewer gets
+   the text itself. */
+.sheet .note-row {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.sheet .note-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Stronger separation and secondary text: automatically with the OS
@@ -1250,7 +1410,10 @@ body.a11y-aids .day-cell {
   }
 
   .sheet[open],
-  .sheet[open]::backdrop {
+  .sheet[open]::backdrop,
+  .action-sheet[open],
+  .action-sheet[open]::backdrop,
+  .alert[open] {
     animation: none;
   }
 }
@@ -1335,8 +1498,4 @@ body.read-only #paintModeBtn,
 body.read-only #undoBtn,
 body.read-only #notesHint {
   display: none;
-}
-
-#conflictDialogText {
-  white-space: pre-line;
 }

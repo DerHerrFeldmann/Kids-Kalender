@@ -232,11 +232,13 @@ test.describe("opening a link", () => {
     await joiner.context.close();
   });
 
+  // Migrated from window.alert (a no-op in an iOS home-screen app) to the in-app info alert.
   test("tells the user when the link is invalid", async ({ browser }) => {
     const bogus = `/#k=${"A".repeat(43)}`;
-    const { context, dialogs } = await newDevice(browser, { url: bogus });
-    await expect.poll(() => dialogs.length).toBe(1);
-    expect(dialogs[0]).toContain("Link ungültig");
+    const { context, page, dialogs } = await newDevice(browser, { url: bogus });
+    await expect(page.locator("#infoDialog")).toHaveJSProperty("open", true);
+    await expect(page.locator("#infoDialogTitle")).toHaveText("Link ungültig");
+    expect(dialogs).toEqual([]);
     await context.close();
   });
 
@@ -414,6 +416,10 @@ test.describe("child's phone (read-only link)", () => {
     await kid.page.waitForSelector("#noteDialog[open]");
     await expect(kid.page.locator("#noteInput")).toHaveValue("Zoo");
     await expect(kid.page.locator("#noteInput")).toHaveJSProperty("readOnly", true);
+    // Note sheet: a viewer sees the note as plain text and only "Fertig".
+    await expect(kid.page.locator("#noteInput")).toBeHidden();
+    await expect(kid.page.locator("#noteReadText")).toHaveText("Zoo");
+    await expect(kid.page.locator('#noteDialog button[value="cancel"]')).toHaveText("Fertig");
     await expect(kid.page.locator('#noteDialog button[value="save"]')).toBeHidden();
     await expect(kid.page.locator("#noteDeleteBtn")).toBeHidden();
     await kid.page.click('#noteDialog button[value="cancel"]');

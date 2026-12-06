@@ -118,9 +118,14 @@ test("a persistence failure during restore is surfaced to the user instead of es
   );
 
   // The user must be told something went wrong instead of the restore
-  // silently half-applying with no feedback at all.
+  // silently half-applying with no feedback at all. Migrated: the error is
+  // the in-app info alert (#infoDialog); window.alert() is a no-op in an iOS
+  // home-screen app.
   assert.ok(
-    dialogs.some((d) => d.type !== "confirm"),
+    dialogs.length === 0 &&
+      (await page.evaluate(
+        () => document.getElementById("infoDialog").open && document.getElementById("infoDialogTitle").textContent
+      )) === "Wiederherstellen fehlgeschlagen",
     "BUG: no error was surfaced to the user after the restore's persistence step failed " +
       "(only the confirm() the user themselves triggered was shown)"
   );

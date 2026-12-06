@@ -207,63 +207,92 @@
     </form>
   </dialog>
 
-  <dialog id="noteDialog" class="settings-dialog" aria-labelledby="noteDialogTitle">
-    <form method="dialog" class="settings-form">
-      <h2 id="noteDialogTitle">Notiz</h2>
-      <label>
-        Notiz
-        <input type="text" id="noteInput" maxlength="60" placeholder="z. B. Kinderarzt 15 Uhr">
-      </label>
-      <div class="settings-actions">
-        <button type="submit" value="save" class="primary-btn">Speichern</button>
-        <button type="submit" value="cancel" class="secondary-btn">Abbrechen</button>
+  <!-- Note: a sheet like Einstellungen. "Sichern" is the first submit in DOM
+       order (Enter in the field submits it); the grid puts it on the right. -->
+  <dialog id="noteDialog" class="sheet" aria-labelledby="noteDialogTitle" tabindex="-1">
+    <form method="dialog" class="settings-form sheet-form">
+      <div class="sheet-nav">
+        <h2 id="noteDialogTitle">Notiz</h2>
+        <button type="submit" value="save" class="nav-btn nav-btn-end">Sichern</button>
+        <button type="submit" value="cancel" class="nav-btn nav-btn-start">Abbrechen</button>
       </div>
-      <button type="submit" value="delete" class="text-btn danger-btn" id="noteDeleteBtn">Notiz löschen</button>
-    </form>
-  </dialog>
-
-  <dialog id="shareDialog" class="settings-dialog" aria-labelledby="shareDialogTitle" aria-describedby="shareDialogText" tabindex="-1">
-    <form method="dialog" class="settings-form">
-      <h2 id="shareDialogTitle">Teilen</h2>
-      <p class="settings-hint" id="shareDialogText">Nur <strong id="shareDialogMonth"></strong> teilen — als Bild oder als Link, mit dem die andere Person die Termine direkt in ihre eigene App übernehmen kann.</p>
-      <div class="settings-actions">
-        <button type="submit" value="image" class="secondary-btn">Als Bild</button>
-        <button type="submit" value="link" class="secondary-btn">Als Link</button>
-      </div>
-      <button type="submit" class="primary-btn">Fertig</button>
-    </form>
-  </dialog>
-
-  <dialog id="importDialog" class="settings-dialog" aria-labelledby="importDialogTitle" aria-describedby="importDialogText" tabindex="-1">
-    <form method="dialog" class="settings-form">
-      <h2 id="importDialogTitle">Termine übernehmen?</h2>
-      <p class="settings-hint" id="importDialogText"></p>
-      <div class="settings-actions">
-        <button type="submit" value="accept" class="primary-btn">Übernehmen</button>
-        <button type="submit" value="decline" class="secondary-btn">Ablehnen</button>
+      <div class="sheet-body">
+        <section class="group">
+          <div class="group-card">
+            <label class="row note-row">
+              <span class="visually-hidden">Notiz</span>
+              <input type="text" id="noteInput" maxlength="60" placeholder="z. B. Kinderarzt 15 Uhr" autocomplete="off" autofocus>
+            </label>
+            <p class="row note-text" id="noteReadText" hidden></p>
+          </div>
+        </section>
+        <section class="group" id="noteDeleteGroup">
+          <div class="group-card">
+            <button type="submit" value="delete" class="row row-btn destructive" id="noteDeleteBtn">Notiz löschen</button>
+          </div>
+        </section>
       </div>
     </form>
   </dialog>
 
-  <dialog id="conflictDialog" class="settings-dialog" aria-labelledby="conflictDialogTitle" aria-describedby="conflictDialogText">
-    <form method="dialog" class="settings-form">
-      <h2 id="conflictDialogTitle">Gleichzeitig geändert</h2>
-      <p class="settings-hint" id="conflictDialogText"></p>
-      <div class="settings-actions">
-        <button type="submit" value="theirs" class="primary-btn">Andere Version behalten</button>
-        <button type="submit" value="mine" class="secondary-btn">Meine übernehmen</button>
+  <!-- Action sheet: a card of choices plus a separate Abbrechen card. -->
+  <dialog id="shareDialog" class="action-sheet" aria-labelledby="shareDialogTitle" aria-describedby="shareDialogText" tabindex="-1">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-head">
+        <h2 id="shareDialogTitle">Teilen</h2>
+        <p id="shareDialogText">Mit dem Link übernimmt die andere Person die Tage direkt in ihre App.</p>
       </div>
+      <button type="submit" value="image" class="dialog-btn">Als Bild teilen</button>
+      <button type="submit" value="link" class="dialog-btn">Als Link zum Übernehmen senden</button>
+      <button type="submit" value="cancel" class="dialog-btn dialog-cancel">Abbrechen</button>
     </form>
   </dialog>
 
-  <dialog id="confirmDialog" class="settings-dialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogText">
-    <form method="dialog" class="settings-form">
-      <h2 id="confirmDialogTitle"></h2>
-      <p class="settings-hint" id="confirmDialogText"></p>
-      <div class="settings-actions">
-        <button type="submit" value="accept" class="primary-btn" id="confirmAcceptBtn"></button>
-        <button type="submit" value="decline" class="secondary-btn">Abbrechen</button>
+  <!-- Alerts: title, message, text buttons under a hairline. The preferred
+       (safe) button is .preferred (bold); a destructive one is .danger. -->
+  <dialog id="importDialog" class="alert" aria-labelledby="importDialogTitle" aria-describedby="importDialogText" tabindex="-1">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-head">
+        <h2 id="importDialogTitle">Termine übernehmen?</h2>
+        <p id="importDialogText"></p>
       </div>
+      <button type="submit" value="decline" class="dialog-btn dialog-cancel">Abbrechen</button>
+      <button type="submit" value="accept" class="dialog-btn preferred">Übernehmen</button>
+    </form>
+  </dialog>
+
+  <dialog id="conflictDialog" class="alert stacked" aria-labelledby="conflictDialogTitle" aria-describedby="conflictDialogText" tabindex="-1">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-head">
+        <h2 id="conflictDialogTitle">Gleichzeitig geändert</h2>
+        <div id="conflictDialogText" class="dialog-message"></div>
+      </div>
+      <button type="submit" value="mine" class="dialog-btn">Meine Änderung behalten</button>
+      <button type="submit" value="theirs" class="dialog-btn dialog-cancel preferred">Andere Änderung behalten</button>
+    </form>
+  </dialog>
+
+  <!-- askConfirm(): an alert, or (kind: "sheet") an action sheet. -->
+  <dialog id="confirmDialog" class="alert" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogText" tabindex="-1">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-head">
+        <h2 id="confirmDialogTitle"></h2>
+        <p id="confirmDialogText"></p>
+      </div>
+      <button type="submit" value="decline" class="dialog-btn dialog-cancel">Abbrechen</button>
+      <button type="submit" value="accept" class="dialog-btn" id="confirmAcceptBtn"></button>
+    </form>
+  </dialog>
+
+  <!-- askInfo(): a one-button alert for errors and notices. -->
+  <dialog id="infoDialog" class="alert" aria-labelledby="infoDialogTitle" aria-describedby="infoDialogText" tabindex="-1">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-head">
+        <h2 id="infoDialogTitle"></h2>
+        <p id="infoDialogText"></p>
+        <p id="infoDialogDetail" class="dialog-detail" hidden></p>
+      </div>
+      <button type="submit" value="ok" class="dialog-btn preferred">OK</button>
     </form>
   </dialog>
 

@@ -188,7 +188,9 @@ test("the toolbar sticks to the bottom with a hairline, blur and the safe area a
         if (rule.style && /safe-area-inset-bottom/.test(rule.cssText)) hits.push(rule.selectorText);
     return hits;
   });
-  expect(safeArea).toEqual([".brush-bar"]);
+  // The action sheet also sits on the bottom edge and clears the home
+  // indicator itself; each surface adds the inset exactly once.
+  expect(safeArea.sort()).toEqual([".action-sheet", ".brush-bar"]);
 });
 
 test("'Heute' is a plain tinted text button, disabled on the current month", async ({ page }) => {
