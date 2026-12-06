@@ -9,6 +9,10 @@ module.exports = defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://localhost:8934",
+    // The app follows the device language (English otherwise); the existing
+    // specs assert the German UI, so they run on a German device.
+    // tests/i18n.spec.js sets its own languages.
+    locale: "de-DE",
   },
   webServer: [
     {

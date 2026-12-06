@@ -1237,8 +1237,8 @@ dialog::backdrop {
 }
 
 .row-value {
-  margin-left: auto;
-  text-align: right;
+  margin-inline-start: auto;
+  text-align: end;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1283,6 +1283,40 @@ dialog::backdrop {
   justify-content: center;
   text-align: center;
   color: var(--danger);
+}
+
+/* Navigation rows (Language: value + chevron) and picker rows (a
+   checkmark on the chosen one) read as plain text, not as tinted actions. */
+.sheet .row-btn.nav-row,
+.sheet .row-btn.choice-row {
+  color: var(--ink);
+}
+
+.row-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-start: calc(var(--space-1) - var(--space-3));
+  stroke-width: 3;
+  color: var(--muted);
+}
+
+/* Chevrons point the reading direction. */
+[dir="rtl"] .row-chevron {
+  transform: scaleX(-1);
+}
+
+.row-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.5;
+  color: var(--tint);
+  visibility: hidden;
+}
+
+.choice-row[aria-checked="true"] .row-check {
+  visibility: visible;
 }
 
 /* Personen: a 28px color circle (inside a 44px target) and the name inline. */

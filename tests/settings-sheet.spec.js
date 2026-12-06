@@ -168,6 +168,8 @@ test("parent without an online calendar: groups and rows", async ({ browser }) =
     { header: "Personen", rows: ["", ""] },
     { header: "Gemeinsamer Kalender", rows: ["Gemeinsamen Kalender einrichten"] },
     { header: "Erinnerung", rows: ["Erinnerung vor dem Wechsel"] },
+    // Sprache (tests/i18n.spec.js): a header-less row with the current language.
+    { header: null, rows: ["Sprache Deutsch"] },
     { header: "Darstellung", rows: ["Barrierefreiheit-Hilfen"] },
     { header: "Datensicherung", rows: ["Sicherung exportieren…", "Aus Sicherung wiederherstellen…"] },
   ]);
@@ -229,6 +231,7 @@ test("parent with an online calendar: role, sync status, invites, Kinder-Link an
     "Personen",
     "Gemeinsamer Kalender",
     "Erinnerung",
+    null,
     "Darstellung",
     "Datensicherung",
     null,
@@ -238,8 +241,8 @@ test("parent with an online calendar: role, sync status, invites, Kinder-Link an
   expect(cal[0]).toBe("Rolle Elternteil");
   expect(cal[1]).toMatch(/^Synchronisiert \d\d:\d\d$/);
   expect(cal.slice(2)).toEqual(["Elternteil einladen", "Kind einladen (nur ansehen)"]);
-  expect(s[5].rows).toEqual(["Kinder-Link zurücksetzen…"]);
-  expect(s[6].rows).toEqual(["Auf diesem iPhone trennen"]);
+  expect(s[6].rows).toEqual(["Kinder-Link zurücksetzen…"]);
+  expect(s[7].rows).toEqual(["Auf diesem iPhone trennen"]);
   await expect(page.locator("#syncHint")).toHaveText(
     "Schick dem anderen Elternteil den Einladungslink. Wer ihn verliert, verliert den Zugriff."
   );
@@ -282,11 +285,11 @@ test("a kid sees no Personen, Datensicherung or Kinder-Link groups", async ({ br
   await kid.page.waitForFunction(() => syncEngine.role() === "read" && syncEngine.lastSyncAt());
   await openSheet(kid.page);
   const s = await structure(kid.page);
-  expect(s.map((g) => g.header)).toEqual(["Gemeinsamer Kalender", "Erinnerung", "Darstellung", null]);
+  expect(s.map((g) => g.header)).toEqual(["Gemeinsamer Kalender", "Erinnerung", null, "Darstellung", null]);
   expect(s[0].rows[0]).toBe("Rolle Kind (nur ansehen)");
   expect(s[0].rows[1]).toMatch(/^Synchronisiert \d\d:\d\d$/);
   expect(s[0].rows).toHaveLength(2);
-  expect(s[3].rows).toEqual(["Auf diesem iPhone trennen"]);
+  expect(s[4].rows).toEqual(["Auf diesem iPhone trennen"]);
   await expect(kid.page.locator("#personsGroup")).toBeHidden();
   await expect(kid.page.locator("#backupGroup")).toBeHidden();
   await expect(kid.page.locator("#syncKeyActions")).toBeHidden();

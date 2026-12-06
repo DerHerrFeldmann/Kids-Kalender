@@ -1,8 +1,11 @@
-const CACHE_NAME = "kk-cache-v14";
+const CACHE_NAME = "kk-cache-v15";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./i18n.js",
+  "./locales/en.js",
+  "./locales/de.js",
   "./sync.js",
   "./app.js",
   "./manifest.json",

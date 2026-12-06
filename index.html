@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Apartogether</title>
+<title data-i18n="app.title">Apartogether</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,15 +16,15 @@
 <body>
   <div class="app">
     <header class="topbar">
-      <button id="settingsBtn" class="icon-btn" aria-label="Einstellungen">
+      <button id="settingsBtn" class="icon-btn" aria-label="Settings" data-i18n-aria-label="aria.settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
       </button>
       <div class="topbar-end">
-        <button id="paintModeBtn" class="bar-text-btn" aria-label="Mehrere Tage auswählen" aria-pressed="false">Auswählen</button>
-        <button id="shareBtn" class="icon-btn" aria-label="Teilen">
+        <button id="paintModeBtn" class="bar-text-btn" aria-label="Select multiple days" data-i18n-aria-label="aria.selectDays" aria-pressed="false">Select</button>
+        <button id="shareBtn" class="icon-btn" aria-label="Share" data-i18n-aria-label="aria.share">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3v12"/>
             <polyline points="8 7 12 3 16 7"/>
@@ -38,18 +38,18 @@
       <div class="title-row">
         <h1 id="monthTitle" class="month-title" aria-live="polite"></h1>
         <div class="month-nav">
-          <button id="prevMonth" class="icon-btn tinted" aria-label="Vorheriger Monat">
+          <button id="prevMonth" class="icon-btn tinted" aria-label="Previous month" data-i18n-aria-label="aria.prevMonth">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 6 9 12 15 18"/>
             </svg>
           </button>
-          <button id="nextMonth" class="icon-btn tinted" aria-label="Nächster Monat">
+          <button id="nextMonth" class="icon-btn tinted" aria-label="Next month" data-i18n-aria-label="aria.nextMonth">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 6 15 12 9 18"/>
             </svg>
           </button>
         </div>
-        <p id="paintModeHint" class="title-subtitle" hidden>Über Tage ziehen zum Zuteilen</p>
+        <p id="paintModeHint" class="title-subtitle" data-i18n="nav.paintHint" hidden>Drag across days to assign them</p>
       </div>
 
       <div id="calendarViewport" class="calendar-viewport">
@@ -61,10 +61,10 @@
 
       <div id="notesHint" class="tip-card" hidden>
         <div class="tip-body">
-          <p class="tip-title">Tage zuteilen</p>
-          <p class="tip-text">Tippe auf einen Tag, um ihn zuzuteilen. Halte gedrückt für eine Notiz.</p>
+          <p class="tip-title" data-i18n="tip.title">Assign days</p>
+          <p class="tip-text" data-i18n="tip.text">Tap a day to assign it. Touch and hold to add a note.</p>
         </div>
-        <button type="button" id="notesHintDismiss" class="notes-hint-dismiss" aria-label="Hinweis schließen">
+        <button type="button" id="notesHintDismiss" class="notes-hint-dismiss" aria-label="Dismiss tip" data-i18n-aria-label="aria.dismissTip">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18"/>
           </svg>
@@ -81,7 +81,7 @@
             <span class="summary-detail" id="handoverDate"></span>
           </div>
           <div class="handover-row" id="handoverPlaceholder">
-            <span class="stat-chip">Kein Wechsel in Sicht</span>
+            <span class="stat-chip" data-i18n="handover.none">No switch coming up</span>
           </div>
         </div>
 
@@ -103,18 +103,18 @@
 
     <footer class="brush-bar">
       <p class="readonly-note" id="readOnlyNote" role="status"></p>
-      <button id="todayBtn" class="today-btn">Heute</button>
-      <div class="brush-group" role="radiogroup" aria-label="Person zum Zuteilen" data-active="p1">
+      <button id="todayBtn" class="today-btn" data-i18n="nav.today">Today</button>
+      <div class="brush-group" role="radiogroup" aria-label="Person to assign" data-i18n-aria-label="aria.brushGroup" data-active="p1">
         <button class="brush-btn" id="p1Brush" role="radio" aria-checked="false" tabindex="0">
           <span class="dot" id="p1Dot"></span>
-          <span id="p1Label">Papa</span>
+          <span id="p1Label"></span>
         </button>
         <button class="brush-btn" id="p2Brush" role="radio" aria-checked="false" tabindex="-1">
           <span class="dot" id="p2Dot"></span>
-          <span id="p2Label">Mama</span>
+          <span id="p2Label"></span>
         </button>
       </div>
-      <button id="undoBtn" class="icon-btn tinted" aria-label="Rückgängig" disabled>
+      <button id="undoBtn" class="icon-btn tinted" aria-label="Undo" data-i18n-aria-label="aria.undo" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="9 14 4 9 9 4"/>
           <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
@@ -126,125 +126,151 @@
   <dialog id="settingsDialog" class="settings-dialog sheet" aria-labelledby="settingsDialogTitle" tabindex="-1">
     <form method="dialog" class="settings-form">
       <div class="sheet-nav">
-        <h2 id="settingsDialogTitle">Einstellungen</h2>
-        <button type="submit" id="settingsDoneBtn" class="primary-btn">Fertig</button>
+        <h2 id="settingsDialogTitle" data-i18n="settings.title">Settings</h2>
+        <button type="submit" id="settingsDoneBtn" class="primary-btn" data-i18n="nav.done">Done</button>
       </div>
       <div class="sheet-body">
         <section class="group" id="personsGroup" aria-labelledby="personsHeader">
-          <h3 class="group-header" id="personsHeader">Personen</h3>
+          <h3 class="group-header" id="personsHeader" data-i18n="settings.people">People</h3>
           <div class="group-card">
             <div class="row person-row">
-              <input type="color" id="p1ColorInput" aria-label="Farbe Person 1">
-              <input type="text" id="p1NameInput" maxlength="20" placeholder="Name" aria-label="Name Person 1" autocomplete="off">
+              <input type="color" id="p1ColorInput" aria-label="Person 1 color" data-i18n-aria-label="settings.p1Color">
+              <input type="text" id="p1NameInput" maxlength="20" placeholder="Name" data-i18n-placeholder="settings.namePlaceholder" aria-label="Person 1 name" data-i18n-aria-label="settings.p1Name" autocomplete="off">
             </div>
             <div class="row person-row">
-              <input type="color" id="p2ColorInput" aria-label="Farbe Person 2">
-              <input type="text" id="p2NameInput" maxlength="20" placeholder="Name" aria-label="Name Person 2" autocomplete="off">
+              <input type="color" id="p2ColorInput" aria-label="Person 2 color" data-i18n-aria-label="settings.p2Color">
+              <input type="text" id="p2NameInput" maxlength="20" placeholder="Name" data-i18n-placeholder="settings.namePlaceholder" aria-label="Person 2 name" data-i18n-aria-label="settings.p2Name" autocomplete="off">
             </div>
           </div>
         </section>
 
         <section class="group" aria-labelledby="syncHeader">
-          <h3 class="group-header" id="syncHeader">Gemeinsamer Kalender</h3>
+          <h3 class="group-header" id="syncHeader" data-i18n="settings.sharedCalendar">Shared calendar</h3>
           <div class="group-card">
             <div id="syncCreateActions">
-              <button type="button" class="row row-btn" id="syncCreateBtn">Gemeinsamen Kalender einrichten</button>
+              <button type="button" class="row row-btn" id="syncCreateBtn" data-i18n="settings.createShared">Set up shared calendar</button>
             </div>
-            <div class="row" id="syncAccess" hidden><span class="row-label">Rolle</span> <span class="row-value"></span></div>
+            <div class="row" id="syncAccess" hidden><span class="row-label" data-i18n="settings.role">Role</span> <span class="row-value"></span></div>
             <div class="row" id="syncStatus" role="status" aria-live="polite"></div>
             <div id="syncParentActions" hidden>
-              <button type="button" class="row row-btn" id="shareParentLinkBtn">Elternteil einladen<svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="8 7 12 3 16 7"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
-              <button type="button" class="row row-btn" id="shareKidsLinkBtn">Kind einladen (nur ansehen)<svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="8 7 12 3 16 7"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+              <button type="button" class="row row-btn" id="shareParentLinkBtn"><span data-i18n="settings.inviteParent">Invite parent</span><svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="8 7 12 3 16 7"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+              <button type="button" class="row row-btn" id="shareKidsLinkBtn"><span data-i18n="settings.inviteChild">Invite child (view only)</span><svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="8 7 12 3 16 7"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
             </div>
           </div>
           <p class="group-footer settings-hint" id="syncHint"></p>
         </section>
 
         <section class="group" aria-labelledby="reminderHeader">
-          <h3 class="group-header" id="reminderHeader">Erinnerung</h3>
+          <h3 class="group-header" id="reminderHeader" data-i18n="settings.reminder">Reminder</h3>
           <div class="group-card">
             <label class="row switch-row">
-              Erinnerung vor dem Wechsel
+              <span data-i18n="settings.reminderSwitch">Remind me before a switch</span>
               <input type="checkbox" role="switch" id="notificationsBtn" aria-describedby="notificationsHint">
             </label>
           </div>
           <p class="group-footer settings-hint" id="notificationsHint"></p>
         </section>
 
+        <section class="group" id="languageGroup">
+          <div class="group-card">
+            <button type="button" class="row row-btn nav-row" id="languageBtn" aria-haspopup="dialog">
+              <span class="row-label" data-i18n="settings.language">Language</span>
+              <span class="row-value" id="languageValue"></span>
+              <svg class="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+            </button>
+          </div>
+        </section>
+
         <section class="group" aria-labelledby="displayHeader">
-          <h3 class="group-header" id="displayHeader">Darstellung</h3>
+          <h3 class="group-header" id="displayHeader" data-i18n="settings.display">Display</h3>
           <div class="group-card">
             <label class="row switch-row">
-              Barrierefreiheit-Hilfen
+              <span data-i18n="settings.a11yAids">Accessibility aids</span>
               <input type="checkbox" role="switch" id="a11yAidsInput" aria-describedby="a11yAidsHint">
             </label>
           </div>
-          <p class="group-footer settings-hint" id="a11yAidsHint">Initialen in den Tagen und stärkere Ränder, falls die Farben schwer zu unterscheiden sind. Nur auf diesem iPhone.</p>
+          <p class="group-footer settings-hint" id="a11yAidsHint" data-i18n="settings.a11yAidsHint">Initials in the days and stronger borders, in case the colors are hard to tell apart. Only on this iPhone.</p>
         </section>
 
         <section class="group" id="backupGroup" aria-labelledby="backupHeader">
-          <h3 class="group-header" id="backupHeader">Datensicherung</h3>
+          <h3 class="group-header" id="backupHeader" data-i18n="settings.backup">Backup</h3>
           <div class="group-card">
-            <button type="button" class="row row-btn" id="exportBtn">Sicherung exportieren…</button>
-            <button type="button" class="row row-btn" id="restoreBtn">Aus Sicherung wiederherstellen…</button>
+            <button type="button" class="row row-btn" id="exportBtn" data-i18n="settings.exportBackup">Export backup…</button>
+            <button type="button" class="row row-btn" id="restoreBtn" data-i18n="settings.restoreBackup">Restore from backup…</button>
           </div>
           <p class="group-footer settings-hint" id="dataHint"></p>
         </section>
 
         <section class="group" id="syncKeyActions" hidden>
           <div class="group-card">
-            <button type="button" class="row row-btn" id="rotateKidsLinkBtn">Kinder-Link zurücksetzen…</button>
+            <button type="button" class="row row-btn" id="rotateKidsLinkBtn" data-i18n="settings.resetChildLink">Reset children’s link…</button>
           </div>
-          <p class="group-footer settings-hint">Alte Kinder-Links funktionieren danach nicht mehr.</p>
+          <p class="group-footer settings-hint" data-i18n="settings.resetChildLinkHint">Old children’s links will stop working.</p>
         </section>
 
         <section class="group" id="syncLeaveGroup" hidden>
           <div class="group-card">
-            <button type="button" class="row row-btn destructive" id="syncLeaveBtn">Auf diesem iPhone trennen</button>
+            <button type="button" class="row row-btn destructive" id="syncLeaveBtn" data-i18n="settings.leave">Disconnect on this iPhone</button>
           </div>
         </section>
       </div>
     </form>
   </dialog>
 
-  <!-- Note: a sheet like Einstellungen. "Sichern" is the first submit in DOM
+  <!-- Language picker: a sheet over Settings. Each language in its own name;
+       "Automatic" follows the device. A tap switches at once; Done closes. -->
+  <dialog id="languageDialog" class="sheet" aria-labelledby="languageDialogTitle" tabindex="-1">
+    <form method="dialog" class="settings-form">
+      <div class="sheet-nav">
+        <h2 id="languageDialogTitle" data-i18n="settings.language">Language</h2>
+        <button type="submit" id="languageDoneBtn" class="primary-btn" data-i18n="nav.done">Done</button>
+      </div>
+      <div class="sheet-body">
+        <section class="group">
+          <div class="group-card" id="languageList" role="radiogroup" aria-labelledby="languageDialogTitle"></div>
+        </section>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Note: a sheet like Settings. "Save" is the first submit in DOM
        order (Enter in the field submits it); the grid puts it on the right. -->
   <dialog id="noteDialog" class="sheet" aria-labelledby="noteDialogTitle" tabindex="-1">
     <form method="dialog" class="settings-form">
       <div class="sheet-nav">
-        <h2 id="noteDialogTitle">Notiz</h2>
-        <button type="submit" value="save" class="nav-btn">Sichern</button>
-        <button type="submit" value="cancel" class="nav-btn nav-btn-start">Abbrechen</button>
+        <h2 id="noteDialogTitle" data-i18n="note.title">Note</h2>
+        <button type="submit" value="save" class="nav-btn" data-i18n="note.save">Save</button>
+        <button type="submit" value="cancel" class="nav-btn nav-btn-start">Cancel</button>
       </div>
       <div class="sheet-body">
         <section class="group">
           <div class="group-card">
             <label class="row note-row">
-              <span class="visually-hidden">Notiz</span>
-              <input type="text" id="noteInput" maxlength="60" placeholder="z. B. Kinderarzt 15 Uhr" autocomplete="off" autofocus>
+              <span class="visually-hidden" data-i18n="note.title">Note</span>
+              <input type="text" id="noteInput" maxlength="60" placeholder="e.g. Pediatrician at 3 pm" data-i18n-placeholder="note.placeholder" autocomplete="off" autofocus>
             </label>
             <p class="row note-text" id="noteReadText" hidden></p>
           </div>
         </section>
         <section class="group" id="noteDeleteGroup">
           <div class="group-card">
-            <button type="submit" value="delete" class="row row-btn destructive" id="noteDeleteBtn">Notiz löschen</button>
+            <button type="submit" value="delete" class="row row-btn destructive" id="noteDeleteBtn" data-i18n="note.delete">Delete note</button>
           </div>
         </section>
       </div>
     </form>
   </dialog>
 
-  <!-- Action sheet: a card of choices plus a separate Abbrechen card. -->
+  <!-- Action sheet: a card of choices plus a separate Cancel card. -->
   <dialog id="shareDialog" class="action-sheet" aria-labelledby="shareDialogTitle" aria-describedby="shareDialogText" tabindex="-1">
     <form method="dialog" class="dialog-form">
       <div class="dialog-head">
-        <h2 id="shareDialogTitle">Teilen</h2>
-        <p id="shareDialogText">Mit dem Link übernimmt die andere Person die Tage direkt in ihre App.</p>
+        <h2 id="shareDialogTitle" data-i18n="share.title">Share</h2>
+        <p id="shareDialogText" data-i18n="share.text">With the link, the other person adds the days straight to their app.</p>
       </div>
-      <button type="submit" value="image" class="dialog-btn">Als Bild teilen</button>
-      <button type="submit" value="link" class="dialog-btn">Als Link zum Übernehmen senden</button>
-      <button type="submit" value="cancel" class="dialog-btn dialog-cancel">Abbrechen</button>
+      <button type="submit" value="image" class="dialog-btn" data-i18n="share.asImage">Share as image</button>
+      <button type="submit" value="link" class="dialog-btn" data-i18n="share.asLink">Send as link to import</button>
+      <button type="submit" value="cancel" class="dialog-btn dialog-cancel" data-i18n="dialog.cancel">Cancel</button>
     </form>
   </dialog>
 
@@ -253,22 +279,22 @@
   <dialog id="importDialog" class="alert" aria-labelledby="importDialogTitle" aria-describedby="importDialogText" tabindex="-1">
     <form method="dialog" class="dialog-form">
       <div class="dialog-head">
-        <h2 id="importDialogTitle">Termine übernehmen?</h2>
+        <h2 id="importDialogTitle" data-i18n="dialog.import.titleGeneric">Import days?</h2>
         <p id="importDialogText"></p>
       </div>
-      <button type="submit" value="decline" class="dialog-btn dialog-cancel">Abbrechen</button>
-      <button type="submit" value="accept" class="dialog-btn preferred">Übernehmen</button>
+      <button type="submit" value="decline" class="dialog-btn dialog-cancel" data-i18n="dialog.cancel">Cancel</button>
+      <button type="submit" value="accept" class="dialog-btn preferred" data-i18n="dialog.import.accept">Import</button>
     </form>
   </dialog>
 
   <dialog id="conflictDialog" class="alert stacked" aria-labelledby="conflictDialogTitle" aria-describedby="conflictDialogText" tabindex="-1">
     <form method="dialog" class="dialog-form">
       <div class="dialog-head">
-        <h2 id="conflictDialogTitle">Gleichzeitig geändert</h2>
+        <h2 id="conflictDialogTitle" data-i18n="dialog.conflict.title">Changed at the same time</h2>
         <div id="conflictDialogText" class="dialog-message"></div>
       </div>
-      <button type="submit" value="mine" class="dialog-btn">Meine Änderung behalten</button>
-      <button type="submit" value="theirs" class="dialog-btn dialog-cancel preferred">Andere Änderung behalten</button>
+      <button type="submit" value="mine" class="dialog-btn" data-i18n="dialog.conflict.keepMine">Keep my change</button>
+      <button type="submit" value="theirs" class="dialog-btn dialog-cancel preferred" data-i18n="dialog.conflict.keepTheirs">Keep other change</button>
     </form>
   </dialog>
 
@@ -279,7 +305,7 @@
         <h2 id="confirmDialogTitle"></h2>
         <p id="confirmDialogText"></p>
       </div>
-      <button type="submit" value="decline" class="dialog-btn dialog-cancel">Abbrechen</button>
+      <button type="submit" value="decline" class="dialog-btn dialog-cancel" data-i18n="dialog.cancel">Cancel</button>
       <button type="submit" value="accept" class="dialog-btn" id="confirmAcceptBtn"></button>
     </form>
   </dialog>
@@ -292,7 +318,7 @@
         <p id="infoDialogText"></p>
         <p id="infoDialogDetail" class="dialog-detail" hidden></p>
       </div>
-      <button type="submit" value="ok" class="dialog-btn preferred">OK</button>
+      <button type="submit" value="ok" class="dialog-btn preferred" data-i18n="dialog.ok">OK</button>
     </form>
   </dialog>
 
@@ -300,6 +326,9 @@
 
   <canvas id="shareCanvas" style="display:none;"></canvas>
 
+  <script src="i18n.js"></script>
+  <script src="locales/en.js"></script>
+  <script src="locales/de.js"></script>
   <script src="sync.js"></script>
   <script src="app.js"></script>
 </body>

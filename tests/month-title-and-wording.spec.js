@@ -93,7 +93,8 @@ test("no upcoming Wechsel uses the same word", async ({ page }) => {
 
 test("the stats name their period", async ({ page }) => {
   await seed(page, { "2026-08-01": "p1", "2026-08-02": "p2", "2026-08-03": "p2" });
-  await expect(page.locator("#statsPeriod")).toHaveText("Nächte im August");
+  // Just "Nächte": the month is the title right above.
+  await expect(page.locator("#statsPeriod")).toHaveText("Nächte");
   await expect(page.locator("#p1StatLabel")).toHaveText("Papa 1");
   await expect(page.locator("#p2StatLabel")).toHaveText("Mama 2");
 });

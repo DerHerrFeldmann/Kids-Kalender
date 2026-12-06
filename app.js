@@ -1,5 +1,19 @@
-const WEEKDAY_SYMBOLS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-const LOCALE = "de-DE";
+// Every user-visible string comes from the dictionaries in locales/ (see
+// i18n.js); dates and numbers are formatted for the active UI language.
+function t(key, params) {
+  return I18n.t(key, params);
+}
+
+function locale() {
+  return I18n.locale();
+}
+
+/** Monday-first short weekday names ("Mo", "Di", … / "Mon", "Tue", …), without the abbreviation dot some locales add. */
+function weekdaySymbols() {
+  const format = new Intl.DateTimeFormat(locale(), { weekday: "short" });
+  // 1 January 2024 was a Monday.
+  return Array.from({ length: 7 }, (_, i) => format.format(new Date(2024, 0, 1 + i)).replace(/\.$/, ""));
+}
 
 // Mirrors --outside-opacity from styles.css, which the DOM grid applies
 // directly via CSS. The canvas export can't use CSS, so it reads the same
@@ -7,12 +21,18 @@ const LOCALE = "de-DE";
 const OUTSIDE_MONTH_OPACITY =
   parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--outside-opacity")) || 0.7;
 
+// The default names ("Papa"/"Mama", "Dad"/"Mom") come from the UI language,
+// see defaultName(); they're filled in by sanitizeSettings() in loadState().
 const DEFAULT_SETTINGS = {
-  p1Name: "Papa",
-  p2Name: "Mama",
   p1Color: "#a3cf8f",
   p2Color: "#f7dd86",
 };
+
+const DEFAULT_NAME_KEYS = { p1Name: "defaults.p1Name", p2Name: "defaults.p2Name" };
+
+function defaultName(settingsKey) {
+  return t(DEFAULT_NAME_KEYS[settingsKey]);
+}
 
 // The two owner fills come from a free-choice <input type="color"> (any of
 // 16M hex values, see Einstellungen), so the day number/note-dot/today-ring
@@ -215,18 +235,14 @@ function buildMonthCells(displayedMonth) {
 
 /** "August 2026" — the large title, and also used mid-sentence (import/share dialogs, share image). */
 function monthTitle(date) {
-  return `${date.toLocaleString(LOCALE, { month: "long" })} ${date.getFullYear()}`;
+  return date.toLocaleDateString(locale(), { month: "long", year: "numeric" });
 }
 
-function formatDays(n) {
-  return n === 1 ? "1 Tag" : `${n} Tage`;
-}
-
-/** How far away the next Wechsel is ("morgen", "in 3 Tagen"). findNextHandover() starts at tomorrow, so "heute" never occurs. */
-function relativeDayText(date) {
+/** The handover chip: who takes over and how far away that is ("Wechsel zu Mama morgen", "… in 3 Tagen"). findNextHandover() starts at tomorrow, so "today" never occurs. */
+function handoverText(name, date) {
   const now = new Date();
   const days = Math.round((date - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
-  return days === 1 ? "morgen" : `in ${days} Tagen`;
+  return days === 1 ? t("handover.tomorrow", { name }) : t("handover.inDays", { name, count: days });
 }
 
 const COMBINE_TABLE = {
@@ -264,7 +280,7 @@ function monthStats(displayedMonth) {
 }
 
 function formatNights(n) {
-  return n.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+  return n.toLocaleString(locale(), { maximumFractionDigits: 1 });
 }
 
 const HANDOVER_HORIZON_DAYS = 60;
@@ -446,7 +462,7 @@ function sanitizeSettings(settings) {
   // as picking them live in the settings dialog -- resolve it the same way.
   settings.p2Color = resolveOwnerColorCollision(settings.p2Color, settings.p1Color);
   for (const key of ["p1Name", "p2Name"]) {
-    settings[key] = String(settings[key] ?? "").trim() || DEFAULT_SETTINGS[key];
+    settings[key] = String(settings[key] ?? "").trim() || defaultName(key);
   }
   return settings;
 }
@@ -479,6 +495,8 @@ function loadState() {
   } catch {
     // ignore malformed settings, defaults stay in place
   }
+  // Fills in the default names when nothing (or nothing usable) was saved.
+  sanitizeSettings(state.settings);
   const savedBrush = migrateLegacyOwner(localStorage.getItem(ACTIVE_BRUSH_STORAGE_KEY));
   if (savedBrush === "p1" || savedBrush === "p2") {
     state.activeBrush = savedBrush;
@@ -621,9 +639,9 @@ function updateBrushActiveStyles() {
 
 /** Textual equivalent of an owner's color, for aria-label — the color/split is otherwise the only cue for who has the child that day. */
 function ownerLabelText(owner) {
-  if (owner === "both") return `${nameOf("p1")} und ${nameOf("p2")}`;
+  if (owner === "both") return t("owner.both", { p1: nameOf("p1"), p2: nameOf("p2") });
   if (owner === "p1" || owner === "p2") return nameOf(owner);
-  return "nicht zugeteilt";
+  return t("owner.none");
 }
 
 /** Whether the opt-in "Barrierefreiheit-Hilfen" are on (see initA11yAids()); the body class is the single source of truth, also for the CSS. */
@@ -684,11 +702,11 @@ function applyOwnerVisual(cell, date, info = describeCell(date)) {
     }
     mark.textContent = glyph;
   }
-  let label = `${formatFullDate(date)}, ${ownerLabelText(owner)}`;
-  if (hasNote) label += `, Notiz: ${state.notes[key]}`;
-  if (cell.classList.contains("outside")) label += ", anderer Monat";
-  if (cell.classList.contains("today")) label += ", heute";
-  cell.setAttribute("aria-label", label);
+  const parts = [formatFullDate(date), ownerLabelText(owner)];
+  if (hasNote) parts.push(t("aria.dayNote", { note: state.notes[key] }));
+  if (cell.classList.contains("outside")) parts.push(t("aria.otherMonth"));
+  if (cell.classList.contains("today")) parts.push(t("aria.today"));
+  cell.setAttribute("aria-label", parts.join(t("aria.listSeparator")));
 }
 
 /** Builds a single day cell, styled but without the interactive listeners (added separately for the live grid). `todayKey` and `readOnly` are computed once by the caller building a whole grid (render(), buildCardContent()) instead of per cell. */
@@ -733,7 +751,7 @@ function setCellReadOnlyState(cell, readOnly) {
 }
 
 function fillWeekdayRow(container) {
-  for (const symbol of WEEKDAY_SYMBOLS) {
+  for (const symbol of weekdaySymbols()) {
     const span = document.createElement("span");
     span.textContent = symbol;
     container.appendChild(span);
@@ -790,10 +808,14 @@ function render() {
   document.getElementById("monthTitle").textContent = monthTitle(state.displayedMonth);
   setDisabledKeepingFocus(document.getElementById("todayBtn"), isDisplayingCurrentMonth(), "nextMonth");
 
-  // WEEKDAY_SYMBOLS never changes at runtime, so the row only needs
-  // building once rather than torn down and rebuilt on every render().
+  // The weekday names only change with the language, so the row is rebuilt
+  // then rather than torn down and rebuilt on every render().
   const weekdayRow = document.getElementById("weekdayRow");
-  if (!weekdayRow.childElementCount) fillWeekdayRow(weekdayRow);
+  if (weekdayRow.dataset.locale !== locale()) {
+    weekdayRow.replaceChildren();
+    fillWeekdayRow(weekdayRow);
+    weekdayRow.dataset.locale = locale();
+  }
 
   // A render() can land mid-long-press (e.g. switching months while a
   // press is pending); the grid below gets rebuilt either way, so any
@@ -945,22 +967,25 @@ function refreshChrome() {
     handoverRow.style.display = "";
     handoverPlaceholder.style.display = "none";
     document.getElementById("handoverDot").style.background = color;
-    document.getElementById("handoverLabel").textContent = `Wechsel zu ${name} ${relativeDayText(handover.date)}`;
+    document.getElementById("handoverLabel").textContent = handoverText(name, handover.date);
     document.getElementById("handoverDate").textContent = formatShortDate(handover.date);
   } else {
     handoverRow.style.display = "none";
     handoverPlaceholder.style.display = "";
   }
 
-  // The row names its period once ("Nächte im August"), so each chip only
-  // needs name and count; a month nobody has a night in has nothing to say.
+  // The row says "Nächte" once (the month is the title right above), so each
+  // chip only needs name and count; a month nobody has a night in has
+  // nothing to say.
   const stats = monthStats(state.displayedMonth);
   document.querySelector(".stats-row").hidden = stats.p1 === 0 && stats.p2 === 0;
-  document.getElementById("statsPeriod").textContent =
-    `Nächte im ${state.displayedMonth.toLocaleString(LOCALE, { month: "long" })}`;
+  document.getElementById("statsPeriod").textContent = t("stats.nights");
   for (const brush of ["p1", "p2"]) {
     document.getElementById(`${brush}StatDot`).style.background = colorOf(brush);
-    document.getElementById(`${brush}StatLabel`).textContent = `${nameOf(brush)} ${formatNights(stats[brush])}`;
+    document.getElementById(`${brush}StatLabel`).textContent = t("stats.chip", {
+      name: nameOf(brush),
+      nights: formatNights(stats[brush]),
+    });
     document.getElementById(`${brush}Label`).textContent = nameOf(brush);
     document.getElementById(`${brush}Dot`).style.background = colorOf(brush);
   }
@@ -1043,7 +1068,7 @@ function drawCalendarToCanvas(canvas) {
   // Weekday labels as in the app: small gray "Mo Di …" on white, no band.
   ctx.fillStyle = "#5b5b60";
   ctx.font = canvasFont(600, 20);
-  WEEKDAY_SYMBOLS.forEach((symbol, i) => {
+  weekdaySymbols().forEach((symbol, i) => {
     ctx.fillText(symbol, i * cellW + cellW / 2, headerH + weekdayH / 2);
   });
 
@@ -1126,12 +1151,12 @@ async function shareCalendar() {
   }, "image/png");
 }
 
-// `fallback` marks name fields, which get trimmed and defaulted; color
+// `isName` marks name fields, which get trimmed and defaulted; color
 // inputs always yield a valid hex value, so they're taken as-is.
 const SETTINGS_FIELDS = [
-  { settingsKey: "p1Name", inputId: "p1NameInput", fallback: "Papa" },
+  { settingsKey: "p1Name", inputId: "p1NameInput", isName: true },
   { settingsKey: "p1Color", inputId: "p1ColorInput" },
-  { settingsKey: "p2Name", inputId: "p2NameInput", fallback: "Mama" },
+  { settingsKey: "p2Name", inputId: "p2NameInput", isName: true },
   { settingsKey: "p2Color", inputId: "p2ColorInput" },
 ];
 
@@ -1275,12 +1300,12 @@ function askInfo({ title, text = "", detail = "" }) {
 
 function describeSyncKey(key) {
   const match = SYNC_DAY_KEY_RE.exec(key);
-  return match ? formatFullDate(parseDateKey(match[1])) : "Namen und Farben";
+  return match ? formatFullDate(parseDateKey(match[1])) : t("dialog.conflict.settings");
 }
 
 function describeSyncValue(value) {
   const owner = ownerLabelText(value?.o);
-  return value?.n ? `${owner} (Notiz: ${value.n})` : owner;
+  return value?.n ? t("dialog.conflict.valueWithNote", { owner, note: value.n }) : owner;
 }
 
 // Dismissing the dialog (Escape) counts as "keep the other version": that
@@ -1297,16 +1322,21 @@ async function resolveSyncConflicts(conflicts) {
     const item = el("li", "");
     item.append(el("span", describeSyncKey(c.key), "dialog-list-title"));
     if (c.key !== "settings") {
-      item.append(el("span", `deine: ${describeSyncValue(c.mine)}`), el("span", `andere: ${describeSyncValue(c.theirs)}`));
+      item.append(
+        el("span", t("dialog.conflict.mine", { value: describeSyncValue(c.mine) })),
+        el("span", t("dialog.conflict.theirs", { value: describeSyncValue(c.theirs) }))
+      );
     }
     return item;
   });
-  if (conflicts.length > shown.length) items.push(el("li", `und ${conflicts.length - shown.length} weitere`));
+  if (conflicts.length > shown.length) {
+    items.push(el("li", t("dialog.conflict.more", { count: conflicts.length - shown.length })));
+  }
   const list = el("ul", "", "dialog-list");
   list.append(...items);
   document
     .getElementById("conflictDialogText")
-    .replaceChildren(el("p", "Das hat inzwischen jemand anderes geändert:"), list, el("p", "Welche Änderung soll gelten?"));
+    .replaceChildren(el("p", t("dialog.conflict.intro")), list, el("p", t("dialog.conflict.question")));
   const choice = await showDialogAndWait(document.getElementById("conflictDialog"));
   return choice === "mine" ? "mine" : "theirs";
 }
@@ -1347,27 +1377,28 @@ function onLocalChange() {
 }
 
 // One-off messages ("Link kopiert") that take the status line's place until
-// the next status change.
+// the next status change. Kept as a dictionary key (not text) so a language
+// switch re-words a notice that is still showing.
 let syncNotice = "";
 
-function setSyncNotice(text) {
-  syncNotice = text;
+function setSyncNotice(key) {
+  syncNotice = key;
   updateSyncUi();
 }
 
 function formatSyncTime(iso) {
-  return new Date(iso).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 function syncStatusText() {
   const status = settledSyncState;
-  if (status === "unauthorized") return "Dieser Link gilt nicht mehr. Bitte bei den Eltern einen neuen Link holen.";
+  if (status === "unauthorized") return t("notice.unauthorized");
   if (status === "offline") {
-    if (!isReadOnly()) return "Offline – Änderungen werden gesendet, sobald du wieder online bist.";
+    if (!isReadOnly()) return t("notice.offlineParent");
     const last = syncEngine.lastSyncAt();
-    return last ? `Offline – zeigt den Stand von ${formatSyncTime(last)}` : "Offline – zeigt den zuletzt geladenen Stand.";
+    return last ? t("notice.offlineAsOf", { time: formatSyncTime(last) }) : t("notice.offlineLast");
   }
-  if (status === "error") return "Synchronisieren gerade nicht möglich. Es wird später erneut versucht.";
+  if (status === "error") return t("notice.syncError");
   return "";
 }
 
@@ -1376,7 +1407,7 @@ function syncStatusText() {
 // ("Synchronisiert   11:56"); notices and problems as plain text.
 function renderSyncStatus(text, syncedAt) {
   const status = document.getElementById("syncStatus");
-  const label = "Synchronisiert";
+  const label = t("settings.synced");
   const value = syncedAt ? formatSyncTime(syncedAt) : "";
   const next = text || (value ? `${label} ${value}` : "");
   if (status.textContent === next) return;
@@ -1394,14 +1425,14 @@ function renderSyncStatus(text, syncedAt) {
 }
 
 const SYNC_HINTS = {
-  viewer: "Du siehst diesen Kalender nur an. Änderungen machen die Eltern.",
-  parent: "Schick dem anderen Elternteil den Einladungslink. Wer ihn verliert, verliert den Zugriff.",
-  local: "Beide Eltern bearbeiten denselben Kalender, Kinder sehen ihn nur an. Ein Konto brauchst du nicht.",
+  viewer: "settings.syncHintChild",
+  parent: "settings.syncHintParent",
+  local: "settings.syncHintLocal",
 };
 const DATA_HINTS = {
-  viewer: "Eine Kopie als Datei, zusätzlich zum gemeinsamen Kalender.",
-  parent: "Eine Kopie als Datei, zusätzlich zum gemeinsamen Kalender.",
-  local: "Alles liegt nur auf diesem iPhone. Sichere es, bevor du das Handy wechselst.",
+  viewer: "settings.dataHintShared",
+  parent: "settings.dataHintShared",
+  local: "settings.dataHintLocal",
 };
 
 function updateSyncUi() {
@@ -1411,7 +1442,7 @@ function updateSyncUi() {
   document.body.classList.toggle("read-only", readOnly);
   for (const cell of document.querySelectorAll(".day-cell")) setCellReadOnlyState(cell, readOnly);
 
-  const statusText = syncNotice || (enabled ? syncStatusText() : "");
+  const statusText = syncNotice ? t(syncNotice) : enabled ? syncStatusText() : "";
   const lastSync = syncEngine.lastSyncAt();
   const syncedAt = enabled && settledSyncState === "idle" ? lastSync : null;
   const note = document.getElementById("readOnlyNote");
@@ -1420,7 +1451,9 @@ function updateSyncUi() {
   const noteText = hasProblem
     ? syncStatusText()
     : readOnly
-      ? `Nur ansehen${lastSync ? ` · Stand ${formatSyncTime(lastSync)}` : ""}`
+      ? lastSync
+        ? t("notice.viewOnlyAsOf", { time: formatSyncTime(lastSync) })
+        : t("notice.viewOnly")
       : "";
   // Rewriting identical text would still re-announce the live region.
   if (note.textContent !== noteText) note.textContent = noteText;
@@ -1428,15 +1461,15 @@ function updateSyncUi() {
   // Non-live and separate from syncStatus: it states the role, not the latest poll.
   const access = document.getElementById("syncAccess");
   access.hidden = !enabled;
-  access.querySelector(".row-value").textContent = readOnly ? "Kind (nur ansehen)" : "Elternteil";
+  access.querySelector(".row-value").textContent = t(readOnly ? "settings.roleChild" : "settings.roleParent");
   document.getElementById("syncCreateActions").hidden = enabled;
   document.getElementById("syncParentActions").hidden = !isParent;
   document.getElementById("syncKeyActions").hidden = !isParent;
   document.getElementById("syncLeaveGroup").hidden = !enabled;
   renderSyncStatus(statusText, syncedAt);
   const role = readOnly ? "viewer" : enabled ? "parent" : "local";
-  document.getElementById("syncHint").textContent = SYNC_HINTS[role];
-  document.getElementById("dataHint").textContent = DATA_HINTS[role];
+  document.getElementById("syncHint").textContent = t(SYNC_HINTS[role]);
+  document.getElementById("dataHint").textContent = t(DATA_HINTS[role]);
 
   // A kid's device can't change names, colors or the data.
   for (const { inputId } of SETTINGS_FIELDS) document.getElementById(inputId).disabled = readOnly;
@@ -1463,7 +1496,7 @@ async function shareUrl(url, title) {
     await navigator.clipboard.writeText(url);
     return "copied";
   } catch {
-    await askInfo({ title: "Link kopieren", text: "Halte den Link gedrückt, um ihn zu kopieren.", detail: url });
+    await askInfo({ title: t("dialog.copyLink.title"), text: t("dialog.copyLink.text"), detail: url });
     return "manual";
   }
 }
@@ -1471,16 +1504,16 @@ async function shareUrl(url, title) {
 async function shareSyncLink(kind) {
   const readKey = syncEngine.readKey();
   if (kind === "kids" && !readKey) {
-    setSyncNotice('Für diesen Kalender gibt es hier noch keinen Kinder-Link. Tippe auf "Kinder-Link zurücksetzen".');
+    setSyncNotice("notice.noChildLink");
     return;
   }
   const url =
     kind === "kids"
       ? KKSync.buildLink(syncPageUrl(), { key: readKey })
       : KKSync.buildLink(syncPageUrl(), { key: syncEngine.key(), readKey });
-  const title = kind === "kids" ? "Apartogether – Kalender ansehen" : "Apartogether – Kalender bearbeiten";
+  const title = t(kind === "kids" ? "share.linkTitleView" : "share.linkTitleEdit");
   const outcome = await shareUrl(url, title);
-  if (outcome === "copied") setSyncNotice("Link kopiert – zum Verschicken einfügen.");
+  if (outcome === "copied") setSyncNotice("notice.linkCopied");
 }
 
 async function createOnlineCalendar() {
@@ -1488,41 +1521,41 @@ async function createOnlineCalendar() {
   // A second tap while the POST is in flight would create a second calendar
   // and overwrite the first one's keys.
   createBtn.disabled = true;
-  setSyncNotice("Wird eingerichtet …");
+  setSyncNotice("notice.creating");
   try {
     await syncEngine.createCalendar();
   } catch {
-    setSyncNotice("Der gemeinsame Kalender konnte nicht eingerichtet werden. Versuch es später noch mal.");
+    setSyncNotice("notice.createFailed");
     return;
   } finally {
     createBtn.disabled = false;
   }
-  setSyncNotice("Gemeinsamer Kalender eingerichtet. Lade jetzt das andere Elternteil ein.");
+  setSyncNotice("notice.created");
 }
 
 async function rotateKidsLink() {
   const ok = await askConfirm({
-    title: "Kinder-Link zurücksetzen?",
-    text: "Der bisherige Kinder-Link funktioniert danach nicht mehr. Du bekommst einen neuen zum Verschicken.",
-    accept: "Zurücksetzen",
+    title: t("dialog.rotate.title"),
+    text: t("dialog.rotate.text"),
+    accept: t("dialog.rotate.accept"),
   });
   if (!ok) return;
   try {
     await syncEngine.rotateReadKey();
   } catch {
-    setSyncNotice("Der Link konnte nicht zurückgesetzt werden. Versuch es später noch mal.");
+    setSyncNotice("notice.resetFailed");
     return;
   }
   setSyncNotice("");
   await shareSyncLink("kids");
-  if (!syncNotice) setSyncNotice("Neuer Kinder-Link erzeugt. Der alte funktioniert nicht mehr.");
+  if (!syncNotice) setSyncNotice("notice.resetDone");
 }
 
 async function leaveOnlineCalendar() {
   const ok = await askConfirm({
-    title: "Auf diesem iPhone trennen?",
-    text: "Die Einträge bleiben auf diesem iPhone, werden aber nicht mehr mit dem gemeinsamen Kalender abgeglichen. Der gemeinsame Kalender selbst bleibt bestehen.",
-    accept: "Trennen",
+    title: t("dialog.leave.title"),
+    text: t("dialog.leave.text"),
+    accept: t("dialog.leave.accept"),
     danger: true,
     kind: "sheet",
   });
@@ -1550,8 +1583,8 @@ async function handleIncomingSyncLink() {
       openSettings();
       setSyncNotice(
         !isReadOnly() && link.key === syncEngine.readKey()
-          ? "Dieses Gerät ist schon als Elternteil verbunden – der Kinder-Link ändert hier nichts. Zum Testen als Kind: Einstellungen → Auf diesem iPhone trennen und den Kinder-Link dann öffnen."
-          : "Dieses Gerät ist bereits mit diesem Kalender verbunden."
+          ? "notice.alreadyParent"
+          : "notice.alreadyJoined"
       );
       return;
     }
@@ -1559,9 +1592,9 @@ async function handleIncomingSyncLink() {
     const hasLocalData = Object.keys(state.entries).length > 0 || Object.keys(state.notes).length > 0;
     if (hasLocalData || syncEngine.isEnabled()) {
       const ok = await askConfirm({
-        title: "Kalender öffnen?",
-        text: "Die Einträge auf diesem iPhone werden durch den gemeinsamen Kalender ersetzt. Falls nötig, sichere sie vorher unter Einstellungen → Sicherung exportieren.",
-        accept: "Öffnen",
+        title: t("dialog.join.title"),
+        text: t("dialog.join.text"),
+        accept: t("dialog.join.accept"),
         danger: true,
       });
       if (!ok) return;
@@ -1574,8 +1607,8 @@ async function handleIncomingSyncLink() {
       // Not awaited: an invalid link is dropped now, not once the alert is answered.
       askInfo(
         keepLink
-          ? { title: "Keine Verbindung", text: "Öffne den Link noch mal, sobald du online bist." }
-          : { title: "Link ungültig", text: "Lass dir von den Eltern einen neuen Link schicken." }
+          ? { title: t("dialog.join.offlineTitle"), text: t("dialog.join.offlineText") }
+          : { title: t("dialog.join.invalidTitle"), text: t("dialog.join.invalidText") }
       );
       return;
     }
@@ -1644,12 +1677,13 @@ function syncPushHandoversDebounced() {
   }, PUSH_SYNC_DEBOUNCE_MS);
 }
 
-// Why reminders can't be switched on here, or "" if they can. Shown as the
-// group footer under the disabled switch instead of an alert after a tap.
-const NOTIFICATIONS_BLOCKERS = {
-  "no-calendar": "Geht erst mit einem gemeinsamen Kalender.",
-  "not-installed": "Öffne die App dafür vom Home-Bildschirm.",
-  unsupported: "Geht auf diesem iPhone nicht.",
+// The reminder group's footer: what the reminder does, plus why it can't be
+// switched on here (instead of an alert after a tap), per blocker.
+const NOTIFICATIONS_HINTS = {
+  "": "settings.reminderHint",
+  "no-calendar": "settings.reminderHintNoCalendar",
+  "not-installed": "settings.reminderHintNotInstalled",
+  unsupported: "settings.reminderHintUnsupported",
 };
 
 function notificationsBlocker() {
@@ -1664,7 +1698,7 @@ async function enablePushNotifications() {
     if (notificationsBlocker()) return;
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
-      await askInfo({ title: "Mitteilungen nicht erlaubt", text: "Du kannst sie in den iPhone-Einstellungen erlauben." });
+      await askInfo({ title: t("dialog.push.deniedTitle"), text: t("dialog.push.deniedText") });
       return;
     }
     // Two steps that fail for different reasons, so the message names the one
@@ -1675,7 +1709,7 @@ async function enablePushNotifications() {
       subscription = await subscribeBrowserPush(registration.pushManager);
     } catch (err) {
       console.error("Push: browser subscription failed", err);
-      await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Mitteilungen konnten auf diesem iPhone nicht eingerichtet werden." });
+      await askInfo({ title: t("dialog.push.failedTitle"), text: t("dialog.push.failedDevice") });
       return;
     }
     try {
@@ -1688,7 +1722,7 @@ async function enablePushNotifications() {
       // No half-state: a browser subscription the backend doesn't know about
       // would only get in the way of the next try.
       await subscription.unsubscribe().catch(() => {});
-      await askInfo({ title: "Erinnerung nicht eingeschaltet", text: "Der Server war nicht erreichbar. Versuch es später noch mal." });
+      await askInfo({ title: t("dialog.push.failedTitle"), text: t("dialog.push.failedServer") });
     }
   } finally {
     updateNotificationsUi();
@@ -1745,10 +1779,7 @@ function updateNotificationsUi() {
   const toggle = document.getElementById("notificationsBtn");
   toggle.checked = on;
   toggle.disabled = Boolean(blocker);
-  const what = "Am Vortag und als Zahl auf dem App-Icon.";
-  const homeNote = blocker === "not-installed" ? NOTIFICATIONS_BLOCKERS[blocker] : "Nur vom Home-Bildschirm aus.";
-  const prefix = blocker && blocker !== "not-installed" ? `${NOTIFICATIONS_BLOCKERS[blocker]} ` : "";
-  document.getElementById("notificationsHint").textContent = `${prefix}${what} ${homeNote}`;
+  document.getElementById("notificationsHint").textContent = t(NOTIFICATIONS_HINTS[blocker]);
 }
 
 function populateSettingsForm() {
@@ -1773,10 +1804,10 @@ function openSettings() {
 // Returns whether the field's value actually changed, which both lets
 // callers skip the save+render entirely and de-duplicates the "input"/
 // "change" pair below (the second of the two is always a no-op commit).
-function commitSettingField(settingsKey, inputId, fallback) {
+function commitSettingField(settingsKey, inputId, isName) {
   const input = document.getElementById(inputId);
   const value = input.value;
-  let next = fallback ? value.trim() || fallback : value;
+  let next = isName ? value.trim() || defaultName(settingsKey) : value;
   const otherColorKey = OTHER_OWNER_COLOR_KEY[settingsKey];
   if (otherColorKey) {
     next = resolveOwnerColorCollision(next, state.settings[otherColorKey]);
@@ -1790,14 +1821,14 @@ function commitSettingField(settingsKey, inputId, fallback) {
 }
 
 function wireSettingsInputs() {
-  for (const { settingsKey, inputId, fallback } of SETTINGS_FIELDS) {
+  for (const { settingsKey, inputId, isName } of SETTINGS_FIELDS) {
     const input = document.getElementById(inputId);
     // Saved on every keystroke/color pick, not just on dialog close: closing
     // a <dialog> relies on a "close" event that a background app-kill (e.g.
     // iOS suspending the PWA before the user's tap on "Fertig" is fully
     // processed) can skip entirely, which used to silently drop the change.
     const commit = () => {
-      if (!commitSettingField(settingsKey, inputId, fallback)) return;
+      if (!commitSettingField(settingsKey, inputId, isName)) return;
       saveSettings();
       onLocalChange();
       // Not render(): settings never change which days are painted, so a
@@ -1819,8 +1850,8 @@ function wireSettingsInputs() {
 
 function closeSettings() {
   let changed = false;
-  for (const { settingsKey, inputId, fallback } of SETTINGS_FIELDS) {
-    if (commitSettingField(settingsKey, inputId, fallback)) changed = true;
+  for (const { settingsKey, inputId, isName } of SETTINGS_FIELDS) {
+    if (commitSettingField(settingsKey, inputId, isName)) changed = true;
   }
   if (changed) {
     saveSettings();
@@ -1830,12 +1861,12 @@ function closeSettings() {
 }
 
 function formatFullDate(date) {
-  return date.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return date.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
 // "Sa., 12. Dez."
 function formatShortDate(date) {
-  return date.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+  return date.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
 }
 
 function openNoteDialog(date) {
@@ -1858,7 +1889,7 @@ function openNoteDialog(date) {
   dialog.classList.toggle("sheet-fit", readOnly);
   // Nothing to cancel for a viewer: the only button is "Fertig", on the right.
   const cancelBtn = dialog.querySelector('button[value="cancel"]');
-  cancelBtn.textContent = readOnly ? "Fertig" : "Abbrechen";
+  cancelBtn.textContent = t(readOnly ? "nav.done" : "dialog.cancel");
   cancelBtn.classList.toggle("nav-btn-start", !readOnly);
   // Escape-to-cancel leaves returnValue untouched, so it must be cleared
   // here — otherwise a stale "save" from a previous visit would replay.
@@ -1900,7 +1931,7 @@ async function exportBackup() {
     settings: state.settings,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  await shareOrDownloadFile(blob, "kinder-kalender-backup.json", "Apartogether Backup");
+  await shareOrDownloadFile(blob, "kinder-kalender-backup.json", t("share.backupTitle"));
 }
 
 function triggerRestore() {
@@ -1921,15 +1952,13 @@ function handleRestoreFile(event) {
       data = null;
     }
     if (!data || typeof data.entries !== "object") {
-      await askInfo({ title: "Keine gültige Sicherung", text: "Diese Datei sieht nicht wie eine Sicherung aus." });
+      await askInfo({ title: t("dialog.restore.invalidTitle"), text: t("dialog.restore.invalidText") });
       return;
     }
     const ok = await askConfirm({
-      title: "Sicherung wiederherstellen?",
-      text: syncEngine.isEnabled()
-        ? "Deine Einträge und Einstellungen werden durch die Sicherung ersetzt. Auch der gemeinsame Kalender wird für alle ersetzt, die den Link haben."
-        : "Deine Einträge und Einstellungen werden durch die Sicherung ersetzt.",
-      accept: "Ersetzen",
+      title: t("dialog.restore.title"),
+      text: t(syncEngine.isEnabled() ? "dialog.restore.textShared" : "dialog.restore.text"),
+      accept: t("dialog.restore.accept"),
       danger: true,
     });
     if (!ok) return;
@@ -1965,8 +1994,8 @@ function handleRestoreFile(event) {
       state.settings = prevSettings;
       render();
       await askInfo({
-        title: "Wiederherstellen fehlgeschlagen",
-        text: "Die Sicherung ist vermutlich zu groß für den Speicher. Deine Einträge sind unverändert.",
+        title: t("dialog.restore.failedTitle"),
+        text: t("dialog.restore.failedText"),
       });
       return;
     }
@@ -1976,7 +2005,7 @@ function handleRestoreFile(event) {
     // just updated, and the user would have no way to tell anything changed.
     document.getElementById("settingsDialog").close();
     render();
-    askInfo({ title: "Sicherung wiederhergestellt" });
+    askInfo({ title: t("dialog.restore.doneTitle") });
   };
   reader.readAsText(file);
 }
@@ -2024,10 +2053,10 @@ async function shareMonthLink() {
   const payload = buildShareMonthPayload(state.displayedMonth);
   const encoded = base64UrlEncode(JSON.stringify(payload));
   const url = `${location.origin}${location.pathname}${SHARE_HASH_PREFIX}${encoded}`;
-  const title = `Apartogether – ${monthTitle(state.displayedMonth)}`;
+  const title = t("share.monthLinkTitle", { month: monthTitle(state.displayedMonth) });
 
   const outcome = await shareUrl(url, title);
-  if (outcome === "copied") await askInfo({ title: "Link kopiert", text: "Zum Verschicken in eine Nachricht einfügen." });
+  if (outcome === "copied") await askInfo({ title: t("dialog.linkCopied.title"), text: t("dialog.linkCopied.text") });
 }
 
 function parseShareHash() {
@@ -2102,11 +2131,11 @@ function handleIncomingShare() {
   pendingSharePayload = payload;
   const monthLabel = monthTitle(new Date(payload.y, payload.m - 1, 1));
   const dayCount = Object.keys(asPlainObjectOrFallback(payload.entries, {})).length;
-  document.getElementById("importDialogTitle").textContent = `${monthLabel} übernehmen?`;
-  document.getElementById("importDialogText").textContent =
-    `Der Link enthält ${formatDays(dayCount)}. Deine Einträge in diesem Monat werden dabei ersetzt.${
-      syncEngine.isEnabled() ? " Auch im gemeinsamen Kalender für alle mit dem Link." : ""
-    }`;
+  document.getElementById("importDialogTitle").textContent = t("dialog.import.title", { month: monthLabel });
+  document.getElementById("importDialogText").textContent = t(
+    syncEngine.isEnabled() ? "dialog.import.textShared" : "dialog.import.text",
+    { count: dayCount }
+  );
   const dialog = document.getElementById("importDialog");
   dialog.returnValue = "";
   dialog.showModal();
@@ -2138,7 +2167,7 @@ function onShareBtnClick() {
 function openShareDialog() {
   const dialog = document.getElementById("shareDialog");
   dialog.returnValue = "";
-  document.getElementById("shareDialogTitle").textContent = `${monthTitle(state.displayedMonth)} teilen`;
+  document.getElementById("shareDialogTitle").textContent = t("share.titleMonth", { month: monthTitle(state.displayedMonth) });
   dialog.showModal();
   // Avoid auto-focusing "Als Bild" (default first-focusable behaviour of
   // showModal()), which draws a :focus-visible ring around it even though
@@ -2609,7 +2638,116 @@ function initA11yAids() {
   });
 }
 
+/** "Auswählen" / "Fertig": the select-mode toggle names what a tap does next. The aria-label stays "Mehrere Tage auswählen"; aria-pressed carries the state. */
+function updatePaintModeButton() {
+  document.getElementById("paintModeBtn").textContent = t(paintModeActive ? "nav.done" : "nav.select");
+}
+
+// --- Sprache ---------------------------------------------------------------
+// Device-local like the Barrierefreiheit-Hilfen (I18n keeps it under its own
+// localStorage key): never synced, backed up or restored. The Settings row
+// shows the active language in its own name; the picker sheet lists
+// "Automatic" (follow the device) and every language in its own name.
+
+function updateLanguageUi() {
+  const active = I18n.languages.find((l) => l.code === I18n.lang());
+  const value = document.getElementById("languageValue");
+  value.textContent = active.name;
+  value.lang = active.code;
+  const choice = I18n.choice();
+  for (const option of document.querySelectorAll("#languageList .choice-row")) {
+    const checked = option.dataset.lang === choice;
+    option.setAttribute("aria-checked", String(checked));
+    option.tabIndex = checked ? 0 : -1; // roving tabindex: one tab stop, the chosen row
+  }
+  document.querySelector('#languageList [data-lang="auto"] .row-label').textContent = t("settings.languageAutomatic");
+}
+
+function buildLanguageList() {
+  const options = [{ code: "auto" }, ...I18n.languages];
+  document.getElementById("languageList").replaceChildren(
+    ...options.map(({ code, name, dir }) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "row row-btn choice-row";
+      option.setAttribute("role", "radio");
+      option.dataset.lang = code;
+      const label = document.createElement("span");
+      label.className = "row-label";
+      if (code !== "auto") {
+        // Each language's name is in that language: pronounce and lay it out so.
+        label.textContent = name;
+        label.lang = code;
+        label.dir = dir;
+      }
+      const check = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      check.setAttribute("class", "row-check");
+      check.setAttribute("viewBox", "0 0 24 24");
+      check.setAttribute("fill", "none");
+      check.setAttribute("stroke", "currentColor");
+      check.setAttribute("stroke-linecap", "round");
+      check.setAttribute("stroke-linejoin", "round");
+      check.setAttribute("aria-hidden", "true");
+      const tick = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      tick.setAttribute("points", "5 12.5 10 17.5 19 7");
+      check.append(tick);
+      option.append(label, check);
+      option.addEventListener("click", () => {
+        if (I18n.choice() !== code) I18n.setLanguage(code);
+      });
+      return option;
+    })
+  );
+}
+
+// Radiogroup keyboard pattern: arrows move to the previous/next row and
+// choose it (selection follows focus), Home/End to the first/last.
+function onLanguageListKeydown(event) {
+  const options = [...document.querySelectorAll("#languageList .choice-row")];
+  const index = options.indexOf(document.activeElement);
+  if (index === -1) return;
+  const last = options.length - 1;
+  const target = {
+    ArrowUp: Math.max(0, index - 1),
+    ArrowLeft: Math.max(0, index - 1),
+    ArrowDown: Math.min(last, index + 1),
+    ArrowRight: Math.min(last, index + 1),
+    Home: 0,
+    End: last,
+  }[event.key];
+  if (target === undefined) return;
+  event.preventDefault();
+  options[target].click();
+  options[target].focus();
+}
+
+function openLanguagePicker() {
+  updateLanguageUi();
+  const dialog = document.getElementById("languageDialog");
+  dialog.showModal();
+  dialog.focus();
+}
+
+/** A language switch re-words everything on screen in place (no reload): I18n.apply() has already redone the static markup, this redoes what the app writes itself. */
+function onLanguageChange() {
+  render(); // month title, weekday row, day-cell labels, handover and stats
+  updateSyncUi(); // role, status, hints, reminder footer
+  updatePaintModeButton();
+  updateLanguageUi();
+}
+
+function initLanguage() {
+  I18n.apply(document);
+  buildLanguageList();
+  updateLanguageUi();
+  updatePaintModeButton();
+  document.getElementById("languageBtn").addEventListener("click", openLanguagePicker);
+  document.getElementById("languageList").addEventListener("keydown", onLanguageListKeydown);
+  I18n.onChange(onLanguageChange);
+}
+
 function init() {
+  initLanguage();
   loadState();
   initA11yAids();
   render();
@@ -2642,8 +2780,7 @@ function init() {
     const btn = document.getElementById("paintModeBtn");
     btn.classList.toggle("active", paintModeActive);
     btn.setAttribute("aria-pressed", String(paintModeActive));
-    // The aria-label stays "Mehrere Tage auswählen"; aria-pressed carries the state.
-    btn.textContent = paintModeActive ? "Fertig" : "Auswählen";
+    updatePaintModeButton();
     document.getElementById("dayGrid").classList.toggle("paint-mode", paintModeActive);
     document.getElementById("paintModeHint").hidden = !paintModeActive;
   });
@@ -2685,9 +2822,9 @@ function init() {
   document.getElementById("noteDeleteBtn").addEventListener("click", async (event) => {
     event.preventDefault();
     const ok = await askConfirm({
-      title: "Notiz löschen?",
-      text: "Das lässt sich nicht rückgängig machen.",
-      accept: "Notiz löschen",
+      title: t("dialog.noteDelete.title"),
+      text: t("dialog.noteDelete.text"),
+      accept: t("dialog.noteDelete.accept"),
       danger: true,
       kind: "sheet",
     });

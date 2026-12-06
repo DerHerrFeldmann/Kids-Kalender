@@ -75,7 +75,9 @@ test("any radiogroup/radio roles on the brush bar have an accessible name and a 
 
   // --- Part 1: if a radiogroup role exists, it must have an accessible name.
   const groupInfo = await page.evaluate(() => {
-    const rg = document.querySelector('[role="radiogroup"]');
+    // Scoped to the brush bar: the language picker (Einstellungen → Sprache)
+    // is a second, separate radiogroup with its own tab stop.
+    const rg = document.querySelector('.brush-bar [role="radiogroup"]');
     if (!rg) return null;
     const labelledbyId = rg.getAttribute("aria-labelledby");
     return {
@@ -104,7 +106,7 @@ test("any radiogroup/radio roles on the brush bar have an accessible name and a 
   // --- Part 2: if radio roles exist, they must implement the real radio
   // keyboard pattern (roving tabindex onto the checked radio, arrow keys
   // move focus+selection) rather than just claiming the role via markup.
-  const radios = await page.locator('[role="radio"]').all();
+  const radios = await page.locator('.brush-bar [role="radio"]').all();
   console.log("role=radio element count:", radios.length);
 
   if (radios.length > 0) {
