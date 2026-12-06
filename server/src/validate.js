@@ -5,6 +5,8 @@
 // reach the database and equal values serialize to identical strings (the
 // server relies on that to recognise a retried, already-applied change).
 
+import { isPushLanguage } from "./push-messages.js";
+
 export const MAX_NOTE_LENGTH = 200;
 export const MAX_NAME_LENGTH = 20;
 export const MAX_HANDOVERS = 90;
@@ -110,4 +112,9 @@ export function isValidSubscription(subscription) {
     typeof subscription.keys.p256dh === "string" &&
     typeof subscription.keys.auth === "string"
   );
+}
+
+/** The language code if the push texts exist in it (exact app code, e.g. "zh-Hans"), else null. */
+export function normalizeLang(lang) {
+  return isPushLanguage(lang) ? lang : null;
 }

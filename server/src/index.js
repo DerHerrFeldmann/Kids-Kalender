@@ -9,7 +9,7 @@ import {
   setHandovers,
 } from "./calendars.js";
 import { runCountdown } from "./push.js";
-import { isValidSubscription, normalizeItemValue, sanitizeHandovers } from "./validate.js";
+import { isValidSubscription, normalizeItemValue, normalizeLang, sanitizeHandovers } from "./validate.js";
 import { isWellFormedKey, json, sha256Hex } from "./util.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -112,21 +112,42 @@ async function handlePostHandovers(env, request) {
 // The id is derived from the endpoint, so re-subscribing the same device is
 // idempotent -- and a device that moves to another calendar is re-pointed
 // instead of ending up subscribed to both.
+// `lang` (optional) is the app language for the notification texts. Missing
+// or unsupported, it doesn't fail the subscription (a newer client may know
+// more languages): a new subscription gets English, an existing one keeps
+// its language.
 async function handleSubscribePush(env, request) {
   const calendar = await requireCalendar(env, request);
   const body = await readJsonBody(request);
   if (!isValidSubscription(body.subscription)) throw new HttpError(400, "invalid_subscription");
   const id = (await sha256Hex(body.subscription.endpoint)).slice(0, 32);
   await env.DB.prepare(
-    `INSERT INTO push_subscriptions (id, calendar_id, subscription, created_at)
-     VALUES (?1, ?2, ?3, ?4)
+    `INSERT INTO push_subscriptions (id, calendar_id, subscription, created_at, lang)
+     VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 'en'))
      ON CONFLICT (id) DO UPDATE SET calendar_id = excluded.calendar_id, subscription = excluded.subscription,
+       lang = COALESCE(?5, push_subscriptions.lang),
        last_notified_slot = CASE WHEN push_subscriptions.calendar_id = excluded.calendar_id
                                  THEN push_subscriptions.last_notified_slot END`
   )
-    .bind(id, calendar.id, JSON.stringify(body.subscription), new Date().toISOString())
+    .bind(id, calendar.id, JSON.stringify(body.subscription), new Date().toISOString(), normalizeLang(body.lang))
     .run();
   return { status: 200, body: { id } };
+}
+
+// Lets a device switch its notification language without re-subscribing.
+// Scoped to the caller's calendar like unsubscribe; an id that isn't one of
+// its subscriptions is a 404 either way, so other calendars' ids don't leak.
+async function handlePushLanguage(env, request) {
+  const calendar = await requireCalendar(env, request);
+  const body = await readJsonBody(request);
+  if (typeof body.id !== "string" || !body.id) throw new HttpError(400, "invalid_id");
+  const lang = normalizeLang(body.lang);
+  if (!lang) throw new HttpError(400, "invalid_lang");
+  const { meta } = await env.DB.prepare("UPDATE push_subscriptions SET lang = ?3 WHERE id = ?1 AND calendar_id = ?2")
+    .bind(body.id, calendar.id, lang)
+    .run();
+  if (!meta.changes) throw new HttpError(404, "unknown_subscription");
+  return { status: 200, body: { ok: true } };
 }
 
 async function handleUnsubscribePush(env, request) {
@@ -149,6 +170,7 @@ const ROUTES = {
   "POST /api/handovers": handlePostHandovers,
   "POST /api/push/subscribe": handleSubscribePush,
   "POST /api/push/unsubscribe": handleUnsubscribePush,
+  "POST /api/push/language": handlePushLanguage,
   "GET /api/health": () => ({ status: 200, body: { ok: true } }),
 };
 

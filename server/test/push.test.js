@@ -24,8 +24,9 @@ async function makeSubscription(name = "a") {
   };
 }
 
-async function subscribe(key, subscription) {
-  return api("POST", "/api/push/subscribe", { key, body: { subscription } });
+// German: these tests assert the texts as the server has always sent them.
+async function subscribe(key, subscription, lang = "de") {
+  return api("POST", "/api/push/subscribe", { key, body: { subscription, lang } });
 }
 
 async function setHandovers(writeKey, handovers) {
@@ -38,7 +39,7 @@ describe("countdown text", () => {
   const next = (date, extra = {}) => [{ date, toOwnerName: "Mama", ...extra }];
 
   it("says 'today' on the day of the handover and clears the badge", () => {
-    expect(buildCountdownNotification(next("2026-05-10"), "2026-05-10")).toEqual({
+    expect(buildCountdownNotification(next("2026-05-10"), "2026-05-10", "de")).toEqual({
       title: "Übergabe",
       body: "Heute übernimmt Mama",
       badge: null,
@@ -46,8 +47,8 @@ describe("countdown text", () => {
   });
 
   it("says 'tomorrow', including the note when there is one", () => {
-    expect(buildCountdownNotification(next("2026-05-11"), "2026-05-10").body).toBe("Morgen übernimmt Mama");
-    expect(buildCountdownNotification(next("2026-05-11", { note: "Tasche" }), "2026-05-10")).toEqual({
+    expect(buildCountdownNotification(next("2026-05-11"), "2026-05-10", "de").body).toBe("Morgen übernimmt Mama");
+    expect(buildCountdownNotification(next("2026-05-11", { note: "Tasche" }), "2026-05-10", "de")).toEqual({
       title: "Übergabe",
       body: 'Morgen übernimmt Mama — "Tasche"',
       badge: 1,
@@ -55,7 +56,7 @@ describe("countdown text", () => {
   });
 
   it("counts days further out and uses the days as the badge", () => {
-    expect(buildCountdownNotification(next("2026-05-14"), "2026-05-10")).toEqual({
+    expect(buildCountdownNotification(next("2026-05-14"), "2026-05-10", "de")).toEqual({
       title: "Wechsel-Countdown",
       body: "Noch 4 Tage, dann übernimmt Mama",
       badge: 4,
@@ -64,11 +65,11 @@ describe("countdown text", () => {
 
   it("skips handovers in the past", () => {
     const list = [...next("2026-05-01"), { date: "2026-05-12", toOwnerName: "Papa" }];
-    expect(buildCountdownNotification(list, "2026-05-10").body).toBe("Noch 2 Tage, dann übernimmt Papa");
+    expect(buildCountdownNotification(list, "2026-05-10", "de").body).toBe("Noch 2 Tage, dann übernimmt Papa");
   });
 
   it("clears the badge when no handover is in sight", () => {
-    expect(buildCountdownNotification([], "2026-05-10")).toEqual({
+    expect(buildCountdownNotification([], "2026-05-10", "de")).toEqual({
       title: "Apartogether",
       body: "Kein Wechsel in Sicht",
       badge: null,

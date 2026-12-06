@@ -1677,6 +1677,9 @@ const VAPID_PUBLIC_KEY = "BP1LSAYsFOHjHTaXt8IhM2HUUecMrYauH-7dgfwVn_RY5xhDiTrGB3
 // backend, so such an install has to enable reminders again.
 const PUSH_SUBSCRIPTION_ID_KEY = "kk.push.subscriptionId.v2";
 const PUSH_ENABLED_KEY = "kk.push.enabled.v2";
+// The language the backend writes this device's notifications in, as far as
+// this device knows (set when it was sent, cleared when sending failed).
+const PUSH_LANG_KEY = "kk.push.lang.v2";
 const PUSH_SYNC_DEBOUNCE_MS = 1500;
 
 function isPushEnabled() {
@@ -1761,8 +1764,10 @@ async function enablePushNotifications() {
       return;
     }
     try {
-      const { id } = await syncEngine.api("POST", "/api/push/subscribe", { subscription: subscription.toJSON() });
+      const lang = I18n.lang();
+      const { id } = await syncEngine.api("POST", "/api/push/subscribe", { subscription: subscription.toJSON(), lang });
       localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, id);
+      localStorage.setItem(PUSH_LANG_KEY, lang);
       localStorage.setItem(PUSH_ENABLED_KEY, "1");
       syncPushHandoversDebounced();
     } catch (err) {
@@ -1805,6 +1810,24 @@ function forgetBackendSubscription() {
   const id = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
   if (id) syncEngine.api("POST", "/api/push/unsubscribe", { id }).catch(() => {});
   localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
+  localStorage.removeItem(PUSH_LANG_KEY);
+}
+
+// The backend writes the notifications, so it has to know the app language.
+// Runs on every language switch and at start (catches a device language that
+// changed under "Automatic" while the app was closed, a failed earlier try,
+// and installs that enabled reminders before the backend knew languages).
+// Best-effort and silent like the handover sync; sends only when the
+// effective language differs from what the backend was last told.
+function syncPushLanguage() {
+  const id = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
+  const lang = I18n.lang();
+  if (!isPushEnabled() || !id || localStorage.getItem(PUSH_LANG_KEY) === lang) return;
+  localStorage.setItem(PUSH_LANG_KEY, lang);
+  syncEngine.api("POST", "/api/push/language", { id, lang }).catch(() => {
+    // Forget it unless a newer switch has been sent since: the next start retries.
+    if (localStorage.getItem(PUSH_LANG_KEY) === lang) localStorage.removeItem(PUSH_LANG_KEY);
+  });
 }
 
 async function disablePushNotifications() {
@@ -2835,6 +2858,7 @@ function onLanguageChange() {
   updateSyncUi(); // role, status, hints, reminder footer
   updatePaintModeButton();
   updateLanguageUi();
+  syncPushLanguage();
 }
 
 function initLanguage() {
@@ -2857,6 +2881,7 @@ function init() {
   document.addEventListener("visibilitychange", refreshIfDayChanged);
   window.addEventListener("focus", refreshIfDayChanged);
   updateSyncUi();
+  syncPushLanguage();
   handleIncomingSyncLink();
   handleIncomingShare();
   // A link opened in a tab that is already open only changes the hash.

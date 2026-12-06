@@ -1,4 +1,5 @@
 import { buildPushPayload } from "@block65/webcrypto-web-push";
+import { pushMessage } from "./push-messages.js";
 
 export const SYNC_STALE_DAYS = 14;
 export const SYNC_EXPIRE_DAYS = 60;
@@ -23,24 +24,24 @@ export function daysBetweenDateKeys(from, to) {
   return Math.round((b - a) / 86400000);
 }
 
-export function buildCountdownNotification(handovers, today) {
+/** The notification for the next handover in `lang` (one of PUSH_LANGUAGES; anything else gets English). */
+export function buildCountdownNotification(handovers, today, lang) {
   const next = handovers.find((h) => h.date >= today);
   if (!next) {
     // Nothing synced within the horizon -- clear rather than leave a stale
     // number sitting on the icon from a handover that already happened.
-    return { title: "Apartogether", body: "Kein Wechsel in Sicht", badge: null };
+    return { title: "Apartogether", body: pushMessage(lang, "none"), badge: null };
   }
   const daysLeft = daysBetweenDateKeys(today, next.date);
+  const params = { name: next.toOwnerName, note: next.note };
   const body =
     daysLeft <= 0
-      ? `Heute übernimmt ${next.toOwnerName}`
+      ? pushMessage(lang, "today", params)
       : daysLeft === 1
-        ? next.note
-          ? `Morgen übernimmt ${next.toOwnerName} — "${next.note}"`
-          : `Morgen übernimmt ${next.toOwnerName}`
-        : `Noch ${daysLeft} Tage, dann übernimmt ${next.toOwnerName}`;
+        ? pushMessage(lang, next.note ? "tomorrowNote" : "tomorrow", params)
+        : pushMessage(lang, "inDays", { ...params, count: daysLeft });
   return {
-    title: daysLeft <= 1 ? "Übergabe" : "Wechsel-Countdown",
+    title: pushMessage(lang, daysLeft <= 1 ? "titleHandover" : "titleCountdown"),
     body,
     badge: daysLeft > 0 ? daysLeft : null,
   };
@@ -80,13 +81,22 @@ export async function runCountdown(env, { now = new Date(), slot, send = sendWeb
   const today = berlinDateKey(now);
   const effectiveSlot = slot ?? today;
   const { results } = await env.DB.prepare(
-    `SELECT s.id, s.subscription, s.last_notified_slot, c.handovers, c.handovers_synced_at, c.created_at
+    `SELECT s.id, s.calendar_id, s.subscription, s.last_notified_slot, s.lang, c.handovers, c.handovers_synced_at, c.created_at
      FROM push_subscriptions s JOIN calendars c ON c.id = s.calendar_id`
   ).all();
 
   const summary = { sent: 0, skipped: 0, removed: 0 };
   const gone = [];
   const notified = [];
+  // Many devices share a calendar and a language: build each payload once.
+  const notifications = new Map();
+  const notificationFor = (row) => {
+    const cacheKey = `${row.calendar_id}:${row.lang}`;
+    if (!notifications.has(cacheKey)) {
+      notifications.set(cacheKey, buildCountdownNotification(JSON.parse(row.handovers), today, row.lang));
+    }
+    return notifications.get(cacheKey);
+  };
   for (const row of results) {
     const reference = new Date(row.handovers_synced_at ?? row.created_at).getTime();
     const ageDays = (now.getTime() - reference) / 86400000;
@@ -98,11 +108,7 @@ export async function runCountdown(env, { now = new Date(), slot, send = sendWeb
       summary.skipped++;
       continue;
     }
-    const outcome = await send(
-      env,
-      JSON.parse(row.subscription),
-      buildCountdownNotification(JSON.parse(row.handovers), today)
-    );
+    const outcome = await send(env, JSON.parse(row.subscription), notificationFor(row));
     if (outcome === "sent") {
       notified.push(row.id);
       summary.sent++;
