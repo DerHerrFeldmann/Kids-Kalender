@@ -21,6 +21,12 @@
 // ring uses a color pairing that does not depend on a variable (--card-bg)
 // that flips with the color scheme (e.g. a constant white/--grid-paper).
 const { test, expect } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert");
 
 test.use({ serviceWorkers: "block" });

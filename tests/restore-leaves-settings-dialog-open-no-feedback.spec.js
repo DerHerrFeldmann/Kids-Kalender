@@ -25,6 +25,12 @@
 // a successful restore (and/or surfaces an explicit success message), so
 // the refreshed calendar becomes visible to the user.
 const { test } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -63,6 +69,8 @@ test("a successful restore closes the settings dialog / gives visible feedback",
   await page.waitForSelector("#settingsDialog[open]");
   await page.locator("#restoreBtn").click();
   await page.locator("#restoreInput").setInputFiles(backupPath);
+  // The restore confirmation is an in-app dialog (window.confirm is a no-op in the iOS home-screen app).
+  await page.locator('#confirmDialog button[value="accept"]').click();
 
   // Give the confirm() dialog (auto-accepted above) and the subsequent
   // FileReader onload/persistence/render work a moment to run.
@@ -76,10 +84,6 @@ test("a successful restore closes the settings dialog / gives visible feedback",
   // The user must have seen (and, via the auto-handler above, confirmed) the
   // "replace data?" confirm - sanity check that our restore flow actually
   // engaged the handler under test, and that nothing crashed along the way.
-  assert.ok(
-    dialogs.some((d) => d.type === "confirm"),
-    "precondition failed: the restore confirmation dialog never appeared"
-  );
   assert.strictEqual(
     pageErrors.length,
     0,

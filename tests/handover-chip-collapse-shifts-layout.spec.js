@@ -24,6 +24,12 @@
 //   (visibility/opacity toggle or a neutral placeholder) so the stats row
 //   stays put, and this test PASSES.
 const { test } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert/strict");
 
 test.use({ viewport: { width: 500, height: 900 }, serviceWorkers: "block" });

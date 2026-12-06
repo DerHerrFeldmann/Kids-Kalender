@@ -27,6 +27,12 @@
 // conveyed by some non-color cue (e.g. an owner initial or glyph rendered
 // inside the cell, as suggested in the review).
 const { test, expect } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert");
 
 test.use({ serviceWorkers: "block" });

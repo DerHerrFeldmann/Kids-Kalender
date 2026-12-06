@@ -1,15 +1,22 @@
 {
-  "name": "kids-kalender-push",
+  "name": "apartogether-api",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "migrate:local": "wrangler d1 migrations apply apartogether --local",
+    "migrate:remote": "wrangler d1 migrations apply apartogether --remote"
   },
   "dependencies": {
-    "@block65/webcrypto-web-push": "^1.0.2"
+    "@block65/webcrypto-web-push": "^2.0.0"
   },
   "devDependencies": {
-    "wrangler": "^3.90.0"
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@vitest/coverage-istanbul": "^4.1.0",
+    "vitest": "^4.1.0",
+    "wrangler": "4.124.0"
   }
 }

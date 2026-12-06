@@ -23,6 +23,12 @@
 // This test FAILS on current app.js (only 1 of 3 days reverts) and should
 // PASS once one drag gesture is undoable in a single undo step.
 const { test } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert");
 
 // The app registers a service worker whose controllerchange handler

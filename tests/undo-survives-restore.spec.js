@@ -30,6 +30,12 @@ test("undo stack is cleared by restore and cannot corrupt restored data", async 
   // Auto-accept the native confirm() dialog that handleRestoreFile shows.
   page.on("dialog", (dialog) => dialog.accept());
 
+  // These specs assume "today" is mid-August 2026; pin the clock so they
+
+  // keep passing no matter when they run.
+
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+
   await page.goto("/", { waitUntil: "load" });
   // Start from a clean slate so the scenario is deterministic.
   await page.evaluate(() => localStorage.clear());
@@ -65,6 +71,8 @@ test("undo stack is cleared by restore and cannot corrupt restored data", async 
   await page.locator("#settingsBtn").click();
   await page.locator("#restoreBtn").click();
   await page.locator("#restoreInput").setInputFiles(backupPath);
+  // The restore confirmation is an in-app dialog (window.confirm is a no-op in the iOS home-screen app).
+  await page.locator('#confirmDialog button[value="accept"]').click();
 
   // handleRestoreFile reads the file asynchronously (FileReader) and shows
   // a confirm() dialog before applying it; wait until the restore has

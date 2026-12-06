@@ -64,6 +64,9 @@ const WCAG_AA_NORMAL_TEXT = 4.5;
 const CUSTOM_DARK_P1_COLOR = "#2f4f8f";
 
 test("day number stays readable after picking a dark custom owner color in Einstellungen", async ({ page }) => {
+  // These specs assume "today" is mid-August 2026; pin the clock so they
+  // keep passing no matter when they run.
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
   await page.goto("/index.html");
 
   // Seed a deterministic assignment plus the exact settings state that

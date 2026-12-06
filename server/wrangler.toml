@@ -1,11 +1,17 @@
-name = "kids-kalender-push"
+name = "apartogether-api"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
-[[kv_namespaces]]
-binding = "PUSH_SUBS"
-id = "b5167e1abc18465d99faea9b28473d49"
+[[d1_databases]]
+binding = "DB"
+database_name = "apartogether"
+database_id = "7962d0cb-75f2-4161-89ec-c3339d21e011"
+migrations_dir = "migrations"
+
+# Custom domain for the API. Only works once apartogether.de's DNS zone lives
+# on Cloudflare; until then the API is reachable on its workers.dev URL.
+# routes = [{ pattern = "api.apartogether.de", custom_domain = true }]
 
 [triggers]
 # Fixed UTC times (23:00 and 11:00), not Berlin-local: lands exactly on
@@ -15,6 +21,7 @@ id = "b5167e1abc18465d99faea9b28473d49"
 crons = ["0 23 * * *", "0 11 * * *"]
 
 [vars]
-VAPID_SUBJECT = "https://derherrfeldmann.github.io"
-VAPID_PUBLIC_KEY = "BKI3qQcYX0xsrDDw4mwhr3RLGGiXxVqFcgM1MPymBdqDMp9GDCmCKPDaCw_Zu1p6yxhac9velfmRn2ny421tmYo"
-CLIENT_ORIGIN = "https://derherrfeldmann.github.io"
+VAPID_SUBJECT = "https://apartogether.de"
+VAPID_PUBLIC_KEY = "BP1LSAYsFOHjHTaXt8IhM2HUUecMrYauH-7dgfwVn_RY5xhDiTrGB3c1q1jnFvd2tBTYP4lI-VrcShQN8m9Av48"
+# Comma-separated exact origins allowed to call the API from a browser.
+CLIENT_ORIGINS = "https://apartogether.de,https://www.apartogether.de,https://derherrfeldmann.github.io"

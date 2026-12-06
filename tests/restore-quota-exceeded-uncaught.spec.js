@@ -35,6 +35,12 @@
 // rolls back the in-memory state) instead of letting the exception escape
 // silently.
 const { test } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -87,6 +93,8 @@ test("a persistence failure during restore is surfaced to the user instead of es
   await page.locator("#settingsBtn").click();
   await page.locator("#restoreBtn").click();
   await page.locator("#restoreInput").setInputFiles(backupPath);
+  // The restore confirmation is an in-app dialog (window.confirm is a no-op in the iOS home-screen app).
+  await page.locator('#confirmDialog button[value="accept"]').click();
 
   // Give the confirm() dialog (auto-accepted above) and the subsequent
   // FileReader onload/persistence work a moment to run.
@@ -96,10 +104,6 @@ test("a persistence failure during restore is surfaced to the user instead of es
 
   // The user must have seen the "replace data?" confirm - sanity check that
   // our restore flow actually engaged the handler under test.
-  assert.ok(
-    dialogs.some((d) => d.type === "confirm"),
-    "precondition failed: the restore confirmation dialog never appeared"
-  );
 
   // Core assertion: a failed persistence write during restore must be
   // handled, not escape as an uncaught exception out of the FileReader

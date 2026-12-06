@@ -3,40 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kinder Kalender</title>
+<title>Apartogether</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Kinder Kalender">
-<meta name="theme-color" content="#f4f4f6">
+<meta name="apple-mobile-web-app-title" content="Apartogether">
+<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <button id="settingsBtn" class="icon-btn" aria-label="Einstellungen">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"/>
-          <circle cx="12" cy="12" r="7.2"/>
-          <line x1="12" y1="1.5" x2="12" y2="4.3"/>
-          <line x1="12" y1="19.7" x2="12" y2="22.5"/>
-          <line x1="1.5" y1="12" x2="4.3" y2="12"/>
-          <line x1="19.7" y1="12" x2="22.5" y2="12"/>
-          <line x1="4.5" y1="4.5" x2="6.4" y2="6.4"/>
-          <line x1="17.6" y1="17.6" x2="19.5" y2="19.5"/>
-          <line x1="19.5" y1="4.5" x2="17.6" y2="6.4"/>
-          <line x1="6.4" y1="17.6" x2="4.5" y2="19.5"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
       </button>
       <div class="month-nav">
         <button id="prevMonth" class="icon-btn" aria-label="Vorheriger Monat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="15 6 9 12 15 18"/>
           </svg>
         </button>
         <button id="nextMonth" class="icon-btn" aria-label="Nächster Monat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="9 6 15 12 9 18"/>
           </svg>
         </button>
@@ -44,22 +37,22 @@
       </div>
       <div class="topbar-end">
         <button id="paintModeBtn" class="icon-btn" aria-label="Mehrfachauswahl" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="7" height="7" rx="1.2"/>
             <rect x="14" y="3" width="7" height="7" rx="1.2"/>
             <rect x="3" y="14" width="7" height="7" rx="1.2"/>
             <rect x="14" y="14" width="7" height="7" rx="1.2"/>
-            <path d="M6.5 6.5 L17.5 17.5" stroke-width="2.2"/>
+            <path d="M6.5 6.5 L17.5 17.5"/>
           </svg>
         </button>
         <button id="undoBtn" class="icon-btn" aria-label="Rückgängig" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="9 14 4 9 9 4"/>
             <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
           </svg>
         </button>
         <button id="shareBtn" class="icon-btn" aria-label="Teilen">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3v12"/>
             <polyline points="8 7 12 3 16 7"/>
             <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>
@@ -109,6 +102,7 @@
     </main>
 
     <footer class="brush-bar">
+      <p class="readonly-note" id="readOnlyNote" role="status"></p>
       <div class="brush-group" role="radiogroup" aria-label="Aktive Person zum Markieren">
         <button class="brush-btn" id="p1Brush" role="radio" aria-checked="false" tabindex="0">
           <span class="dot" id="p1Dot"></span>
@@ -136,14 +130,29 @@
         <input type="color" id="p2ColorInput" aria-label="Farbe Person 2">
       </div>
 
-      <h2>Benachrichtigungen</h2>
+      <h3>Online-Kalender</h3>
+      <p class="settings-hint" id="syncHint">Beide Eltern sehen und bearbeiten denselben Kalender. Kinder bekommen einen Link, mit dem sie nur ansehen können. Ein Konto ist dafür nicht nötig.</p>
+      <p class="settings-hint" id="syncStatus" role="status" aria-live="polite"></p>
+      <div class="settings-actions" id="syncCreateActions">
+        <button type="button" class="secondary-btn" id="syncCreateBtn">Online speichern &amp; teilen</button>
+      </div>
+      <div class="settings-actions" id="syncParentActions" hidden>
+        <button type="button" class="secondary-btn" id="shareParentLinkBtn">Link für Eltern</button>
+        <button type="button" class="secondary-btn" id="shareKidsLinkBtn">Link für Kinder</button>
+      </div>
+      <div class="settings-actions" id="syncKeyActions" hidden>
+        <button type="button" class="secondary-btn" id="rotateKidsLinkBtn">Kinder-Link erneuern</button>
+      </div>
+      <button type="button" class="text-btn danger-btn" id="syncLeaveBtn" hidden>Auf diesem Gerät beenden</button>
+
+      <h3>Benachrichtigungen</h3>
       <p class="settings-hint">Erinnerung am Vortag der Übergabe, plus zweimal täglich (nachts und mittags) ein Countdown als Zahl auf dem App-Icon. Nur möglich, wenn die App zum Home-Bildschirm hinzugefügt und von dort geöffnet wurde.</p>
       <div class="settings-actions">
         <button type="button" class="secondary-btn" id="notificationsBtn">Benachrichtigungen aktivieren</button>
       </div>
 
-      <h2>Daten</h2>
-      <p class="settings-hint">Alles liegt nur lokal auf diesem Gerät. Sichern, bevor du Safari-Daten löschst oder das Handy wechselst.</p>
+      <h3>Daten</h3>
+      <p class="settings-hint" id="dataHint">Ohne Online-Kalender liegt alles nur lokal auf diesem Gerät. Sichern, bevor du Safari-Daten löschst oder das Handy wechselst.</p>
       <div class="settings-actions">
         <button type="button" class="secondary-btn" id="restoreBtn">Wiederherstellen</button>
         <button type="button" class="secondary-btn" id="exportBtn">Sichern</button>
@@ -168,10 +177,10 @@
     </form>
   </dialog>
 
-  <dialog id="shareDialog" class="settings-dialog" aria-labelledby="shareDialogTitle">
+  <dialog id="shareDialog" class="settings-dialog" aria-labelledby="shareDialogTitle" aria-describedby="shareDialogText" tabindex="-1">
     <form method="dialog" class="settings-form">
       <h2 id="shareDialogTitle">Teilen</h2>
-      <p class="settings-hint">Nur <strong id="shareDialogMonth"></strong> teilen — als Bild oder als Link, mit dem die andere Person die Termine direkt in ihre eigene App übernehmen kann.</p>
+      <p class="settings-hint" id="shareDialogText">Nur <strong id="shareDialogMonth"></strong> teilen — als Bild oder als Link, mit dem die andere Person die Termine direkt in ihre eigene App übernehmen kann.</p>
       <div class="settings-actions">
         <button type="submit" value="image" class="secondary-btn">Als Bild</button>
         <button type="submit" value="link" class="secondary-btn">Als Link</button>
@@ -180,7 +189,7 @@
     </form>
   </dialog>
 
-  <dialog id="importDialog" class="settings-dialog" aria-labelledby="importDialogTitle">
+  <dialog id="importDialog" class="settings-dialog" aria-labelledby="importDialogTitle" aria-describedby="importDialogText" tabindex="-1">
     <form method="dialog" class="settings-form">
       <h2 id="importDialogTitle">Termine übernehmen?</h2>
       <p class="settings-hint" id="importDialogText"></p>
@@ -191,10 +200,33 @@
     </form>
   </dialog>
 
+  <dialog id="conflictDialog" class="settings-dialog" aria-labelledby="conflictDialogTitle" aria-describedby="conflictDialogText">
+    <form method="dialog" class="settings-form">
+      <h2 id="conflictDialogTitle">Gleichzeitig geändert</h2>
+      <p class="settings-hint" id="conflictDialogText"></p>
+      <div class="settings-actions">
+        <button type="submit" value="theirs" class="primary-btn">Andere Version behalten</button>
+        <button type="submit" value="mine" class="secondary-btn">Meine übernehmen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirmDialog" class="settings-dialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogText">
+    <form method="dialog" class="settings-form">
+      <h2 id="confirmDialogTitle"></h2>
+      <p class="settings-hint" id="confirmDialogText"></p>
+      <div class="settings-actions">
+        <button type="submit" value="accept" class="primary-btn" id="confirmAcceptBtn"></button>
+        <button type="submit" value="decline" class="secondary-btn">Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
   <input type="file" id="restoreInput" accept="application/json" style="display:none;">
 
   <canvas id="shareCanvas" style="display:none;"></canvas>
 
+  <script src="sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

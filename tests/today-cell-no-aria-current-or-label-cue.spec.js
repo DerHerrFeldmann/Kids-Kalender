@@ -24,6 +24,12 @@
 // aria-current on the today cell and applyOwnerVisual()/buildDayCell()
 // append a "heute" cue to the label.
 const { test, expect } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert/strict");
 
 test.use({ serviceWorkers: "block" });

@@ -336,7 +336,7 @@ function saveJSON(stateKey) {
 function saveEntryState() {
   saveJSON("entries");
   saveJSON("splitOrder");
-  syncPushHandoversDebounced();
+  onLocalChange();
 }
 
 // Only these hold owner values ("mine"/"ex"/"p1"/"p2"); notes are free-form
@@ -536,7 +536,7 @@ function flushPaintDrag() {
 // leave the diagonal-split bookkeeping wrong. A batch holds one record per
 // date (paintCell dedupes touches within a drag), so order doesn't matter.
 function undoLastAction() {
-  if (undoStack.length === 0) return;
+  if (undoStack.length === 0 || isReadOnly()) return;
   const batch = undoStack.pop();
   // A batch's dates can be out of view by now (month navigation doesn't
   // touch undoStack) — jump back to the batch's month first, or the revert
@@ -582,6 +582,7 @@ function setOwner(date, owner) {
 
 /** A tap only ever changes the one tapped cell, so — unlike a month change or restore — it doesn't need render()'s full grid teardown; repainting that cell plus the chrome that depends on the entries (handover/stats/undo) is enough. */
 function applyBrush(date, cell) {
+  if (isReadOnly()) return;
   setOwner(date, nextOwner(ownerAt(date), state.activeBrush));
   saveEntryState();
   applyOwnerVisual(cell, date);
@@ -684,10 +685,8 @@ function buildDayCell(date, current, todayKey) {
   }
   const { key, hasNote } = info;
   cell.dataset.date = key; // read back by paint-drag tracking, which finds cells via elementFromPoint rather than their own events
-  // Documents the Space-to-open-note keyboard shortcut for assistive tech,
-  // since it has no other discoverable affordance (see the keydown handler
-  // wired up in render()).
-  cell.setAttribute("aria-keyshortcuts", "Space");
+  cell.dataset.hasNote = hasNote ? "1" : "";
+  setCellReadOnlyState(cell, isReadOnly());
   applyOwnerVisual(cell, date, info);
   const num = document.createElement("span");
   num.className = "num";
@@ -699,6 +698,18 @@ function buildDayCell(date, current, todayKey) {
     cell.appendChild(dot);
   }
   return cell;
+}
+
+/** Read-only viewers can only open days that have a note; the rest are inert. Space opens the note for assistive tech's benefit (see the keydown handler wired up in render()). */
+function setCellReadOnlyState(cell, readOnly) {
+  const inert = readOnly && !cell.dataset.hasNote;
+  if (inert) {
+    cell.setAttribute("aria-disabled", "true");
+    cell.removeAttribute("aria-keyshortcuts");
+  } else {
+    cell.removeAttribute("aria-disabled");
+    cell.setAttribute("aria-keyshortcuts", "Space");
+  }
 }
 
 function fillWeekdayRow(container) {
@@ -746,11 +757,22 @@ function isDisplayingCurrentMonth() {
   return dateKey(state.displayedMonth) === dateKey(startOfMonth(new Date()));
 }
 
+/** A focused button that disables itself drops keyboard focus to <body>; hand it to `fallbackId` first. */
+function setDisabledKeepingFocus(button, disabled, fallbackId) {
+  if (disabled && document.activeElement === button) document.getElementById(fallbackId).focus();
+  button.disabled = disabled;
+}
+
+// The day the screen was last drawn for: "today", the handover chip and the
+// badge all depend on it.
+let renderedDayKey = dateKey(new Date());
+
 function render() {
+  renderedDayKey = dateKey(new Date());
   applyOwnerColorVars();
 
   document.getElementById("monthTitle").textContent = monthTitle(state.displayedMonth);
-  document.getElementById("todayBtn").disabled = isDisplayingCurrentMonth();
+  setDisabledKeepingFocus(document.getElementById("todayBtn"), isDisplayingCurrentMonth(), "nextMonth");
 
   // WEEKDAY_SYMBOLS never changes at runtime, so the row only needs
   // building once rather than torn down and rebuilt on every render().
@@ -793,7 +815,7 @@ function render() {
         flushPaintDrag();
         openNoteDialog(date);
       }, 500);
-      if (paintModeActive) {
+      if (paintModeActive && !isReadOnly()) {
         // A second pointerdown before the previous drag's pointerup (e.g. a
         // right-click while still holding the left button) would otherwise
         // clobber an already-committed paintDrag without ever closing it.
@@ -826,7 +848,8 @@ function render() {
     // repurpose here since the native click it would trigger is prevented;
     // Enter keeps behaving like a tap (applyBrush), Space opens the note.
     cell.addEventListener("keydown", (event) => {
-      if (event.key === " " || event.key === "Spacebar") {
+      // Read-only has no tap action, so Enter opens the note there too.
+      if (event.key === " " || event.key === "Spacebar" || (event.key === "Enter" && isReadOnly())) {
         event.preventDefault();
         openNoteDialog(date);
       }
@@ -836,7 +859,9 @@ function render() {
         longPressFired = false;
         return;
       }
-      applyBrush(date, cell);
+      // Read-only has no brush, so a tap reads the note (empty days: no-op).
+      if (isReadOnly()) openNoteDialog(date);
+      else applyBrush(date, cell);
     });
 
     grid.appendChild(cell);
@@ -918,12 +943,17 @@ function refreshChrome() {
     document.getElementById(`${brush}Dot`).style.background = colorOf(brush);
   }
   updateBrushActiveStyles();
-  document.getElementById("undoBtn").disabled = undoStack.length === 0;
+  setDisabledKeepingFocus(document.getElementById("undoBtn"), undoStack.length === 0, "paintModeBtn");
+}
+
+/** Solid fill of an owner cell on the canvas, or undefined for "both" (split fill). */
+function fillOf(owner) {
+  return { none: LIGHT_INK, p1: colorOf("p1"), p2: colorOf("p2") }[owner];
 }
 
 function drawCellBackground(ctx, rect, info) {
   const { x, y, w, h } = rect;
-  const solid = { none: LIGHT_INK, p1: colorOf("p1"), p2: colorOf("p2") }[info.owner];
+  const solid = fillOf(info.owner);
   if (solid) {
     ctx.fillStyle = solid;
     ctx.fillRect(x, y, w, h);
@@ -969,11 +999,28 @@ function drawCalendarToCanvas(canvas) {
   ctx.font = canvasFont(800, 46);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(monthTitle(state.displayedMonth), width / 2, headerH / 2);
+  ctx.fillText(monthTitle(state.displayedMonth), width / 2, 42);
 
-  ctx.fillStyle = "#3a3a3f";
+  // Legend: colored dot + name per parent, centered under the title.
+  ctx.font = canvasFont(600, 22);
+  ctx.textAlign = "left";
+  const legend = ["p1", "p2"].map((b) => ({ b, name: nameOf(b), w: ctx.measureText(nameOf(b)).width }));
+  const legendGap = 40;
+  let lx = (width - legend.reduce((sum, e) => sum + 22 + e.w, 0) - legendGap) / 2;
+  legend.forEach(({ b, name, w }) => {
+    ctx.fillStyle = colorOf(b);
+    ctx.beginPath();
+    ctx.arc(lx + 8, 88, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = DARK_INK;
+    ctx.fillText(name, lx + 22, 88);
+    lx += 22 + w + legendGap;
+  });
+  ctx.textAlign = "center";
+
+  ctx.fillStyle = "#ececf0";
   ctx.fillRect(0, headerH, width, weekdayH);
-  ctx.fillStyle = LIGHT_INK;
+  ctx.fillStyle = "#5b5b60";
   ctx.font = canvasFont(700, 20);
   WEEKDAY_SYMBOLS.forEach((symbol, i) => {
     ctx.fillText(symbol, i * cellW + cellW / 2, headerH + weekdayH / 2);
@@ -988,15 +1035,29 @@ function drawCalendarToCanvas(canvas) {
     ctx.globalAlpha = current ? 1 : OUTSIDE_MONTH_OPACITY;
     const cellInfo = describeCell(date);
     drawCellBackground(ctx, { x, y, w: cellW, h: cellH }, cellInfo);
-    ctx.fillStyle = DARK_INK;
+    // Same rule as applyOwnerVisual(): the number sits over the solid fill
+    // (or the second triangle of a split), the note dot over the base fill.
+    const numFill = cellInfo.split ? cellInfo.split.second : fillOf(cellInfo.owner);
+    const dotFill = cellInfo.split ? cellInfo.split.first : numFill;
+    ctx.fillStyle = inkFor(numFill);
     ctx.font = canvasFont(600, 24);
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(String(date.getDate()), x + 10, y + 8);
+    if (cellInfo.owner !== "none") {
+      // Same cue as .owner-mark in the app: initials, over the base fill.
+      ctx.fillStyle = inkFor(dotFill);
+      ctx.font = canvasFont(700, 18);
+      ctx.textBaseline = "bottom";
+      ctx.fillText(ownerGlyph(cellInfo.owner), x + 10, y + cellH - 8);
+    }
     if (cellInfo.hasNote) {
       ctx.beginPath();
-      ctx.fillStyle = DARK_INK;
-      ctx.arc(x + cellW - 14, y + cellH - 14, 5, 0, Math.PI * 2);
+      ctx.fillStyle = inkFor(dotFill);
+      // On a split day the corner lies on the diagonal: stack the dot above
+      // the initials inside the base triangle, like .note-dot in the app.
+      if (cellInfo.split) ctx.arc(x + 15, y + cellH - 36, 5, 0, Math.PI * 2);
+      else ctx.arc(x + cellW - 14, y + cellH - 14, 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = LIGHT_INK;
@@ -1023,13 +1084,20 @@ async function shareCalendar() {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: monthTitle(state.displayedMonth) });
-      } catch {
-        // user cancelled the share sheet, nothing to do
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") return; // user cancelled the share sheet
       }
-    } else {
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank");
     }
+    // No share sheet, or it failed for another reason: download the image.
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, "image/png");
 }
 
@@ -1042,20 +1110,385 @@ const SETTINGS_FIELDS = [
   { settingsKey: "p2Color", inputId: "p2ColorInput" },
 ];
 
+// --- Online-Kalender -------------------------------------------------------
+// Optional: until a calendar is created or joined, none of this runs and the
+// app stays purely local. The engine itself lives in sync.js; this block is
+// the glue between it and the app's own state and dialogs.
+const SYNC_DAY_KEY_RE = /^d:(\d{4}-\d{2}-\d{2})$/;
+const SYNC_MAX_NOTE_LENGTH = 200;
+const SYNC_MAX_NAME_LENGTH = 20;
+const SYNC_CONFLICT_DATES_SHOWN = 4;
+
+function isReadOnly() {
+  return syncEngine.isEnabled() && syncEngine.role() === "read";
+}
+
+// The app's maps (entries/splitOrder/notes) reshaped as the sync items the
+// server stores: one item per day plus one for the settings.
+function syncSnapshot() {
+  const items = {};
+  const dates = new Set([...Object.keys(state.entries), ...Object.keys(state.notes)]);
+  for (const date of dates) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const value = {};
+    const owner = state.entries[date];
+    if (VALID_OWNERS.has(owner)) value.o = owner;
+    const split = state.splitOrder[date];
+    if (value.o === "both" && (split === "p1" || split === "p2")) value.s = split;
+    const note = state.notes[date];
+    if (typeof note === "string" && note.trim()) value.n = note.trim().slice(0, SYNC_MAX_NOTE_LENGTH);
+    if (value.o || value.n) items[`d:${date}`] = value;
+  }
+  const { p1Name, p2Name, p1Color, p2Color } = state.settings;
+  items.settings = {
+    p1Name: p1Name.trim().slice(0, SYNC_MAX_NAME_LENGTH),
+    p2Name: p2Name.trim().slice(0, SYNC_MAX_NAME_LENGTH),
+    p1Color: p1Color.toLowerCase(),
+    p2Color: p2Color.toLowerCase(),
+  };
+  return items;
+}
+
+// A remote change must not yank the screen out from under a gesture or an
+// open dialog (the settings form, for one, would overwrite it on close).
+function isSyncApplyBlocked() {
+  return Boolean(paintDrag) || isViewportSliding() || document.querySelector("dialog[open]") !== null;
+}
+
+function syncApply(items, { replace = false, force = false } = {}) {
+  if (!replace && !force && isSyncApplyBlocked()) return false;
+  if (replace) {
+    state.entries = {};
+    state.notes = {};
+    state.splitOrder = {};
+    undoStack = [];
+  }
+  const changedDays = new Set();
+  for (const { key, value } of items) {
+    if (key === "settings") {
+      if (value) {
+        state.settings = { ...state.settings, ...value };
+        sanitizeSettings(state.settings);
+      }
+      continue;
+    }
+    const match = SYNC_DAY_KEY_RE.exec(key);
+    if (!match) continue;
+    const date = match[1];
+    changedDays.add(date);
+    delete state.entries[date];
+    delete state.splitOrder[date];
+    delete state.notes[date];
+    if (!value) continue;
+    if (VALID_OWNERS.has(value.o)) {
+      state.entries[date] = value.o;
+      if (value.s === "p1" || value.s === "p2") state.splitOrder[date] = value.s;
+    }
+    if (typeof value.n === "string" && value.n) state.notes[date] = value.n;
+  }
+  // Undoing a day the other parent has changed since would push my old value
+  // as a fresh edit and silently overwrite theirs.
+  undoStack = undoStack.map((batch) => batch.filter(({ key }) => !changedDays.has(key))).filter((batch) => batch.length);
+  saveJSON("entries");
+  saveJSON("splitOrder");
+  saveJSON("notes");
+  saveSettings();
+  populateSettingsForm();
+  render();
+  // The handover list the push reminders are based on derives from this data.
+  syncPushHandoversDebounced();
+  return true;
+}
+
+function showDialogAndWait(dialog) {
+  return new Promise((resolve) => {
+    dialog.returnValue = "";
+    dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
+    dialog.showModal();
+    dialog.focus();
+  });
+}
+
+async function askConfirm({ title, text, accept, danger = false }) {
+  document.getElementById("confirmDialogTitle").textContent = title;
+  document.getElementById("confirmDialogText").textContent = text;
+  document.getElementById("confirmAcceptBtn").textContent = accept;
+  document.getElementById("confirmAcceptBtn").classList.toggle("danger", danger);
+  return (await showDialogAndWait(document.getElementById("confirmDialog"))) === "accept";
+}
+
+function describeSyncKey(key) {
+  const match = SYNC_DAY_KEY_RE.exec(key);
+  return match ? formatFullDate(parseDateKey(match[1])) : "Einstellungen";
+}
+
+function describeSyncValue(value) {
+  const owner = ownerLabelText(value?.o);
+  return value?.n ? `${owner} (Notiz: ${value.n})` : owner;
+}
+
+// Dismissing the dialog (Escape) counts as "keep the other version": that
+// never overwrites anybody's data.
+async function resolveSyncConflicts(conflicts) {
+  const lines = conflicts.slice(0, SYNC_CONFLICT_DATES_SHOWN).map((c) =>
+    c.key === "settings"
+      ? describeSyncKey(c.key)
+      : `${describeSyncKey(c.key)} – deine: ${describeSyncValue(c.mine)} / andere: ${describeSyncValue(c.theirs)}`
+  );
+  const more = conflicts.length > lines.length ? `\nund ${conflicts.length - lines.length} weitere` : "";
+  document.getElementById("conflictDialogText").textContent =
+    `Das hat inzwischen jemand anderes geändert:\n${lines.join("\n")}${more}\nWelche Version soll gelten?`;
+  const choice = await showDialogAndWait(document.getElementById("conflictDialog"));
+  return choice === "mine" ? "mine" : "theirs";
+}
+
+// Every poll passes through "syncing"; the status line keeps showing the last
+// settled state meanwhile, so a standing problem isn't cleared and re-announced
+// on each poll — only a success clears it.
+let settledSyncState = "idle";
+
+function isSyncProblem(state) {
+  return state === "unauthorized" || state === "offline" || state === "error";
+}
+
+// A one-off notice must not keep hiding a problem (offline, revoked link) behind it.
+function onSyncStateChange() {
+  const { state } = syncEngine.status();
+  if (state !== "syncing") settledSyncState = state;
+  if (isSyncProblem(state)) syncNotice = "";
+  updateSyncUi();
+}
+
+const syncEngine = KKSync.createSyncEngine({
+  apiBase: window.KK_API_BASE ?? KKSync.DEFAULT_API_BASE,
+  storage: localStorage,
+  adapter: {
+    snapshot: syncSnapshot,
+    apply: syncApply,
+    resolveConflicts: resolveSyncConflicts,
+    onChange: onSyncStateChange,
+  },
+});
+
+// Called after every local edit: reminders and the shared calendar both
+// follow what is stored on this device.
+function onLocalChange() {
+  syncPushHandoversDebounced();
+  syncEngine.schedule();
+}
+
+// One-off messages ("Link kopiert") that take the status line's place until
+// the next status change.
+let syncNotice = "";
+
+function setSyncNotice(text) {
+  syncNotice = text;
+  updateSyncUi();
+}
+
+function formatSyncTime(iso) {
+  return new Date(iso).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+}
+
+function syncStatusText() {
+  const status = settledSyncState;
+  if (status === "unauthorized") return "Dieser Link gilt nicht mehr. Bitte bei den Eltern einen neuen Link holen.";
+  if (status === "offline") {
+    if (!isReadOnly()) return "Offline – Änderungen werden gesendet, sobald du wieder online bist.";
+    const last = syncEngine.lastSyncAt();
+    return last ? `Offline – zeigt den Stand von ${formatSyncTime(last)}` : "Offline – zeigt den zuletzt geladenen Stand.";
+  }
+  if (status === "error") return "Synchronisieren gerade nicht möglich. Es wird später erneut versucht.";
+  const last = syncEngine.lastSyncAt();
+  return last ? `Zuletzt synchronisiert: ${formatSyncTime(last)}` : "";
+}
+
+function updateSyncUi() {
+  const enabled = syncEngine.isEnabled();
+  const readOnly = isReadOnly();
+  const isParent = enabled && !readOnly;
+  document.body.classList.toggle("read-only", readOnly);
+  for (const cell of document.querySelectorAll(".day-cell")) setCellReadOnlyState(cell, readOnly);
+
+  const statusText = syncNotice || (enabled ? syncStatusText() : "");
+  const note = document.getElementById("readOnlyNote");
+  const hasProblem = enabled && isSyncProblem(settledSyncState);
+  // Parents see this line only when something is wrong; the brush bar stays.
+  const lastSync = syncEngine.lastSyncAt();
+  const noteText = hasProblem
+    ? syncStatusText()
+    : readOnly
+      ? `Nur ansehen${lastSync ? ` · Stand ${formatSyncTime(lastSync)}` : ""}`
+      : "";
+  // Rewriting identical text would still re-announce the live region.
+  if (note.textContent !== noteText) note.textContent = noteText;
+
+  document.getElementById("syncCreateActions").hidden = enabled;
+  document.getElementById("syncParentActions").hidden = !isParent;
+  document.getElementById("syncKeyActions").hidden = !isParent;
+  document.getElementById("syncLeaveBtn").hidden = !enabled;
+  const status = document.getElementById("syncStatus");
+  // Same text again would still replace the node and re-announce the live region.
+  if (status.textContent !== statusText) status.textContent = statusText;
+  document.getElementById("syncHint").textContent = readOnly
+    ? "Du siehst diesen Kalender nur an. Änderungen machen die Eltern."
+    : enabled
+      ? "Dieser Kalender ist online und wird mit allen geteilt, die den Link haben."
+      : "Beide Eltern sehen und bearbeiten denselben Kalender. Kinder bekommen einen Link, mit dem sie nur ansehen können. Ein Konto ist dafür nicht nötig.";
+  document.getElementById("dataHint").textContent = enabled
+    ? "Der Kalender liegt online und auf diesem Gerät. Eine Sicherung ist trotzdem sinnvoll."
+    : "Ohne Online-Kalender liegt alles nur lokal auf diesem Gerät. Sichern, bevor du Safari-Daten löschst oder das Handy wechselst.";
+
+  for (const { inputId } of SETTINGS_FIELDS) document.getElementById(inputId).disabled = readOnly;
+  document.getElementById("restoreBtn").hidden = readOnly;
+}
+
+function syncPageUrl() {
+  return `${location.origin}${location.pathname}`;
+}
+
+// Resolves to what happened, so callers can word their feedback.
+async function shareUrl(url, title) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, url });
+      return "shared";
+    } catch (err) {
+      if (err.name === "AbortError") return "cancelled";
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    return "copied";
+  } catch {
+    window.prompt("Link kopieren:", url);
+    return "manual";
+  }
+}
+
+async function shareSyncLink(kind) {
+  const readKey = syncEngine.readKey();
+  if (kind === "kids" && !readKey) {
+    setSyncNotice('Für diesen Kalender gibt es hier noch keinen Kinder-Link. Tippe auf "Kinder-Link erneuern".');
+    return;
+  }
+  const url =
+    kind === "kids"
+      ? KKSync.buildLink(syncPageUrl(), { key: readKey })
+      : KKSync.buildLink(syncPageUrl(), { key: syncEngine.key(), readKey });
+  const title = kind === "kids" ? "Apartogether – Kalender ansehen" : "Apartogether – Kalender bearbeiten";
+  const outcome = await shareUrl(url, title);
+  if (outcome === "copied") setSyncNotice("Link kopiert – zum Verschicken einfügen.");
+}
+
+async function createOnlineCalendar() {
+  const createBtn = document.getElementById("syncCreateBtn");
+  // A second tap while the POST is in flight would create a second calendar
+  // and overwrite the first one's keys.
+  createBtn.disabled = true;
+  setSyncNotice("Wird angelegt …");
+  try {
+    await syncEngine.createCalendar();
+  } catch {
+    setSyncNotice("Der Online-Kalender konnte nicht angelegt werden. Bitte später erneut versuchen.");
+    return;
+  } finally {
+    createBtn.disabled = false;
+  }
+  setSyncNotice(
+    "Online-Kalender angelegt. Teile jetzt den Link für Eltern (bearbeiten) und den Link für Kinder (nur ansehen). Wer den Eltern-Link verliert, verliert den Zugriff – gut aufbewahren."
+  );
+}
+
+async function rotateKidsLink() {
+  const ok = await askConfirm({
+    title: "Kinder-Link erneuern?",
+    text: "Der bisherige Kinder-Link funktioniert danach nicht mehr. Du bekommst einen neuen zum Verschicken.",
+    accept: "Erneuern",
+  });
+  if (!ok) return;
+  try {
+    await syncEngine.rotateReadKey();
+  } catch {
+    setSyncNotice("Der Link konnte nicht erneuert werden. Bitte später erneut versuchen.");
+    return;
+  }
+  setSyncNotice("");
+  await shareSyncLink("kids");
+  if (!syncNotice) setSyncNotice("Neuer Kinder-Link erzeugt. Der alte funktioniert nicht mehr.");
+}
+
+async function leaveOnlineCalendar() {
+  const ok = await askConfirm({
+    title: "Auf diesem Gerät beenden?",
+    text: "Die Einträge bleiben auf diesem Gerät, werden aber nicht mehr mit dem Online-Kalender abgeglichen. Der Online-Kalender selbst bleibt bestehen.",
+    accept: "Beenden",
+  });
+  if (!ok) return;
+  // Must run before leave(): the unsubscribe request needs the calendar key,
+  // and afterwards the settings UI can no longer switch reminders off.
+  if (localStorage.getItem(PUSH_ENABLED_KEY) === "1") await disablePushNotifications();
+  syncEngine.leave();
+  setSyncNotice("");
+}
+
+// A link with `#k=…` opens a shared calendar. The key is stripped from the
+// address bar once handled, so it doesn't linger in history or screenshots --
+// but only then: a reload (e.g. for an app update, see init()) in the middle
+// of joining must find the link still there to try again.
+async function handleIncomingSyncLink() {
+  const link = KKSync.parseLinkHash(location.hash);
+  if (!link) return;
+  let keepLink = false;
+  try {
+    const alreadyJoined =
+      syncEngine.isEnabled() && (syncEngine.key() === link.key || syncEngine.readKey() === link.key);
+    if (alreadyJoined) return;
+
+    const hasLocalData = Object.keys(state.entries).length > 0 || Object.keys(state.notes).length > 0;
+    if (hasLocalData || syncEngine.isEnabled()) {
+      const ok = await askConfirm({
+        title: "Kalender öffnen?",
+        text: "Die Einträge auf diesem Gerät werden durch den geteilten Kalender ersetzt. Falls nötig, sichere sie vorher unter Einstellungen → Sichern.",
+        accept: "Öffnen",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    try {
+      await syncEngine.join(link.key, link.readKey);
+    } catch (err) {
+      // Offline is not the link's fault: keep it so opening the app again retries.
+      keepLink = err.kind === "offline";
+      window.alert(
+        keepLink
+          ? "Keine Verbindung – bitte erneut öffnen, sobald du online bist."
+          : "Link ungültig – bitte bei den Eltern einen neuen Link holen."
+      );
+      return;
+    }
+    setSyncNotice("");
+    syncEngine.sync();
+  } finally {
+    if (!keepLink) history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+
 // --- Push-Benachrichtigungen ----------------------------------------------
-// One shared backend (webapp/server/) serves every install; each device
-// subscribes to it separately and uploads its own locally computed handover
-// dates, since the calendar itself only ever lives in this device's
-// localStorage (see loadState/saveEntryState above) with no sync between
-// devices — so each phone's reminders only ever reflect its own copy.
-const VAPID_PUBLIC_KEY = "BKI3qQcYX0xsrDDw4mwhr3RLGGiXxVqFcgM1MPymBdqDMp9GDCmCKPDaCw_Zu1p6yxhac9velfmRn2ny421tmYo";
-const PUSH_API_BASE = "https://kids-kalender-push.markofeldmann-development.workers.dev";
-const PUSH_SUBSCRIPTION_ID_KEY = "kk.pushSubscriptionId";
-const PUSH_ENABLED_KEY = "kk.notificationsEnabled";
+// Reminders belong to the online calendar: a device subscribes to the shared
+// backend under its calendar key (read-only devices too, so the children's
+// phones get the countdown), and parents' devices keep the calendar's list of
+// upcoming handovers current. The backend sends from that list, so every
+// device of one calendar shows the same reminders.
+const VAPID_PUBLIC_KEY = "BP1LSAYsFOHjHTaXt8IhM2HUUecMrYauH-7dgfwVn_RY5xhDiTrGB3c1q1jnFvd2tBTYP4lI-VrcShQN8m9Av48";
+// Distinct from the pre-calendar keys: those subscriptions live on the old
+// backend, so such an install has to enable reminders again.
+const PUSH_SUBSCRIPTION_ID_KEY = "kk.push.subscriptionId.v2";
+const PUSH_ENABLED_KEY = "kk.push.enabled.v2";
 const PUSH_SYNC_DEBOUNCE_MS = 1500;
 
 function isPushEnabled() {
-  return localStorage.getItem(PUSH_ENABLED_KEY) === "1";
+  return localStorage.getItem(PUSH_ENABLED_KEY) === "1" && syncEngine.isEnabled();
 }
 
 // iOS only exposes Notification/PushManager to a PWA launched from its
@@ -1085,37 +1518,25 @@ function buildHandoverPayload() {
 
 let pushSyncTimer = null;
 
-// Fire-and-forget: offline, an unreachable backend, or a revoked
-// subscription must never block or surface an error in the calendar UI —
-// this is a best-effort reminder layered on an app that has to keep working
-// fully offline.
+// Fire-and-forget: offline or an unreachable backend must never block or
+// surface an error in the calendar UI -- this is a best-effort reminder
+// layered on an app that has to keep working fully offline. Only parents'
+// devices write the handover list; a read-only device has nothing to add.
 function syncPushHandoversDebounced() {
-  if (!isPushEnabled()) return;
+  if (!isPushEnabled() || syncEngine.role() !== "write") return;
   clearTimeout(pushSyncTimer);
-  pushSyncTimer = setTimeout(async () => {
-    const id = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
-    if (!id) return;
-    try {
-      const res = await fetch(`${PUSH_API_BASE}/api/sync`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, handovers: buildHandoverPayload() }),
-      });
-      // The backend forgot this subscription (expired/deleted) — drop the
-      // local flags so the settings dialog offers to re-enable instead of
-      // silently syncing into the void forever.
-      if (res.status === 404) {
-        localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
-        localStorage.removeItem(PUSH_ENABLED_KEY);
-      }
-    } catch {
-      // Offline or backend unreachable — the next successful save/sync
-      // retries; nothing to recover here.
-    }
+  pushSyncTimer = setTimeout(() => {
+    syncEngine.api("POST", "/api/handovers", { handovers: buildHandoverPayload() }).catch(() => {
+      // Offline or backend unreachable -- the next save or sync retries.
+    });
   }, PUSH_SYNC_DEBOUNCE_MS);
 }
 
 async function enablePushNotifications() {
+  if (!syncEngine.isEnabled()) {
+    window.alert("Erinnerungen gehören zum Online-Kalender. Bitte richte ihn zuerst ein oder öffne den Link der Eltern.");
+    return;
+  }
   if (!isStandaloneInstall()) {
     window.alert('Bitte zuerst über "Zum Home-Bildschirm" installieren und die App von dort öffnen.');
     return;
@@ -1135,13 +1556,7 @@ async function enablePushNotifications() {
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
     });
-    const res = await fetch(`${PUSH_API_BASE}/api/subscribe`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subscription: subscription.toJSON() }),
-    });
-    if (!res.ok) throw new Error(`subscribe failed: ${res.status}`);
-    const { id } = await res.json();
+    const { id } = await syncEngine.api("POST", "/api/push/subscribe", { subscription: subscription.toJSON() });
     localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, id);
     localStorage.setItem(PUSH_ENABLED_KEY, "1");
     syncPushHandoversDebounced();
@@ -1157,9 +1572,11 @@ async function disablePushNotifications() {
     const subscription = await registration.pushManager.getSubscription();
     await subscription?.unsubscribe();
   } catch {
-    // Best-effort only — clearing the local flags below is what actually
-    // stops this device from syncing/showing the button as enabled.
+    // Best-effort only -- clearing the local flags below is what actually
+    // stops this device from showing the button as enabled.
   }
+  const id = localStorage.getItem(PUSH_SUBSCRIPTION_ID_KEY);
+  if (id) syncEngine.api("POST", "/api/push/unsubscribe", { id }).catch(() => {});
   localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY);
   localStorage.removeItem(PUSH_ENABLED_KEY);
   updateNotificationsButtonLabel();
@@ -1180,6 +1597,7 @@ function populateSettingsForm() {
 function openSettings() {
   populateSettingsForm();
   updateNotificationsButtonLabel();
+  setSyncNotice("");
   const dialog = document.getElementById("settingsDialog");
   dialog.showModal();
   // Avoid auto-focusing the name text input (default first-focusable
@@ -1219,6 +1637,7 @@ function wireSettingsInputs() {
     const commit = () => {
       if (!commitSettingField(settingsKey, inputId, fallback)) return;
       saveSettings();
+      onLocalChange();
       // Not render(): settings never change which days are painted, so a
       // grid rebuild here is dead weight — the color wheel fires "input"
       // continuously while dragging, and render()'s innerHTML reset made
@@ -1243,6 +1662,7 @@ function closeSettings() {
   }
   if (changed) {
     saveSettings();
+    onLocalChange();
     render();
   }
 }
@@ -1252,18 +1672,25 @@ function formatFullDate(date) {
 }
 
 function openNoteDialog(date) {
+  const readOnly = isReadOnly();
+  // Read-only viewers can read a note but have nothing to do on an empty day.
+  if (readOnly && !state.notes[dateKey(date)]) return;
   noteEditingDate = date;
   const dialog = document.getElementById("noteDialog");
+  document.getElementById("noteInput").readOnly = readOnly;
+  dialog.querySelector('button[value="save"]').hidden = readOnly;
+  dialog.querySelector('button[value="cancel"]').textContent = readOnly ? "Schließen" : "Abbrechen";
   // Escape-to-cancel leaves returnValue untouched, so it must be cleared
   // here — otherwise a stale "save" from a previous visit would replay.
   dialog.returnValue = "";
   document.getElementById("noteDialogTitle").textContent = formatFullDate(date);
   document.getElementById("noteInput").value = state.notes[dateKey(date)] || "";
-  document.getElementById("noteDeleteBtn").hidden = !state.notes[dateKey(date)];
+  document.getElementById("noteDeleteBtn").hidden = readOnly || !state.notes[dateKey(date)];
   dialog.showModal();
 }
 
 function closeNoteDialog() {
+  if (isReadOnly()) return;
   const dialog = document.getElementById("noteDialog");
   const key = dateKey(noteEditingDate);
   if (dialog.returnValue === "delete") {
@@ -1277,7 +1704,7 @@ function closeNoteDialog() {
     }
   }
   saveJSON("notes");
-  syncPushHandoversDebounced();
+  onLocalChange();
   render();
 }
 
@@ -1294,7 +1721,7 @@ async function exportBackup() {
 
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: "Kinder Kalender Backup" });
+      await navigator.share({ files: [file], title: "Apartogether Backup" });
       window.alert("Sicherung gesendet.");
       return;
     } catch (err) {
@@ -1322,10 +1749,10 @@ function triggerRestore() {
 function handleRestoreFile(event) {
   const file = event.target.files[0];
   event.target.value = "";
-  if (!file) return;
+  if (!file || isReadOnly()) return;
 
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     let data;
     try {
       data = JSON.parse(reader.result);
@@ -1337,9 +1764,15 @@ function handleRestoreFile(event) {
       window.alert("Diese Datei sieht nicht wie eine gültige Sicherung aus.");
       return;
     }
-    if (!window.confirm("Aktuelle Kalendereinträge und Einstellungen durch die Sicherung ersetzen?")) {
-      return;
-    }
+    const ok = await askConfirm({
+      title: "Sicherung wiederherstellen?",
+      text: syncEngine.isEnabled()
+        ? "Aktuelle Kalendereinträge und Einstellungen werden durch die Sicherung ersetzt. Auch der Online-Kalender wird für alle ersetzt, die den Link haben."
+        : "Aktuelle Kalendereinträge und Einstellungen durch die Sicherung ersetzen?",
+      accept: "Wiederherstellen",
+      danger: true,
+    });
+    if (!ok) return;
     const prevEntries = state.entries;
     const prevNotes = state.notes;
     const prevSplitOrder = state.splitOrder;
@@ -1428,7 +1861,7 @@ async function shareMonthLink() {
   const payload = buildShareMonthPayload(state.displayedMonth);
   const encoded = base64UrlEncode(JSON.stringify(payload));
   const url = `${location.origin}${location.pathname}${SHARE_HASH_PREFIX}${encoded}`;
-  const title = `Kinder Kalender – ${monthTitle(state.displayedMonth)}`;
+  const title = `Apartogether – ${monthTitle(state.displayedMonth)}`;
 
   if (navigator.share) {
     try {
@@ -1511,16 +1944,19 @@ let pendingSharePayload = null;
 function handleIncomingShare() {
   const payload = parseShareHash();
   if (!payload) return;
-  // Strip the hash regardless of the user's choice below, so reloading (or
-  // the PWA relaunching on this URL later) can't re-trigger the same prompt
-  // or re-apply an already-handled import.
-  history.replaceState(null, "", location.pathname + location.search);
-
+  if (isReadOnly()) {
+    history.replaceState(null, "", location.pathname + location.search);
+    return;
+  }
+  // The hash is stripped only once the dialog is answered (closeImportDialog):
+  // a reload before that must find the link still there.
   pendingSharePayload = payload;
   const monthLabel = monthTitle(new Date(payload.y, payload.m - 1, 1));
   const dayCount = Object.keys(asPlainObjectOrFallback(payload.entries, {})).length;
   document.getElementById("importDialogText").textContent =
-    `Termine für ${monthLabel} übernehmen (${dayCount} Tag(e))? Bestehende Einträge in diesem Monat werden dabei ersetzt.`;
+    `Termine für ${monthLabel} übernehmen (${dayCount} Tag(e))? Bestehende Einträge in diesem Monat werden dabei ersetzt.${
+      syncEngine.isEnabled() ? " Auch im Online-Kalender für alle mit dem Link." : ""
+    }`;
   const dialog = document.getElementById("importDialog");
   dialog.returnValue = "";
   dialog.showModal();
@@ -1528,6 +1964,9 @@ function handleIncomingShare() {
 }
 
 function closeImportDialog() {
+  // Whatever the answer, strip the hash so reloading (or the PWA relaunching
+  // on this URL later) can't re-trigger the prompt or re-apply the import.
+  history.replaceState(null, "", location.pathname + location.search);
   const dialog = document.getElementById("importDialog");
   if (dialog.returnValue === "accept" && pendingSharePayload) {
     const payload = pendingSharePayload;
@@ -1975,15 +2414,31 @@ function initNotesHint() {
   const hint = document.getElementById("notesHint");
   hint.hidden = localStorage.getItem(NOTES_HINT_DISMISSED_STORAGE_KEY) === "1";
   document.getElementById("notesHintDismiss").addEventListener("click", () => {
+    // Hiding the focused button would drop focus to <body>.
+    document.getElementById(state.activeBrush === "p1" ? "p1Brush" : "p2Brush").focus();
     hint.hidden = true;
     localStorage.setItem(NOTES_HINT_DISMISSED_STORAGE_KEY, "1");
   });
 }
 
+/** An app left open (or resumed from the background) past midnight still shows yesterday as today. */
+function refreshIfDayChanged() {
+  if (document.visibilityState === "visible" && dateKey(new Date()) !== renderedDayKey) render();
+}
+
 function init() {
   loadState();
   render();
+  document.addEventListener("visibilitychange", refreshIfDayChanged);
+  window.addEventListener("focus", refreshIfDayChanged);
+  updateSyncUi();
+  handleIncomingSyncLink();
   handleIncomingShare();
+  // A link opened in a tab that is already open only changes the hash.
+  window.addEventListener("hashchange", () => {
+    handleIncomingSyncLink();
+    handleIncomingShare();
+  });
   initNotesHint();
   initSwipeNavigation();
   initPaintDragTracking();
@@ -2009,12 +2464,12 @@ function init() {
   document.getElementById("p1Brush").addEventListener("click", () => setActiveBrush("p1"));
   document.getElementById("p2Brush").addEventListener("click", () => setActiveBrush("p2"));
   document.querySelector(".brush-group").addEventListener("keydown", (event) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const target = { ArrowUp: "p1", ArrowLeft: "p1", Home: "p1", ArrowDown: "p2", ArrowRight: "p2", End: "p2" }[event.key];
+    if (!target) return;
     event.preventDefault();
-    // Only two radios exist, so any arrow/Home/End press simply moves
-    // selection to the other one (roving tabindex + real selection change,
-    // per the WAI-ARIA radiogroup keyboard pattern).
-    setActiveBrush(state.activeBrush === "p1" ? "p2" : "p1");
+    // Selection follows focus (roving tabindex, WAI-ARIA radiogroup pattern);
+    // with two radios, previous/first is p1 and next/last is p2.
+    setActiveBrush(target);
     document.getElementById(state.activeBrush === "p1" ? "p1Brush" : "p2Brush").focus();
   });
 
@@ -2029,15 +2484,21 @@ function init() {
   // Löschen is destructive and instant (no undo support for notes), so
   // require an explicit confirmation before letting the submit close the
   // dialog and delete the note.
-  document.getElementById("noteDeleteBtn").addEventListener("click", (event) => {
-    if (!window.confirm("Notiz wirklich löschen?")) {
-      event.preventDefault();
-    }
+  document.getElementById("noteDeleteBtn").addEventListener("click", async (event) => {
+    event.preventDefault();
+    const ok = await askConfirm({ title: "Notiz löschen?", text: "Die Notiz wird gelöscht.", accept: "Löschen", danger: true });
+    if (ok) document.getElementById("noteDialog").close("delete");
   });
   document.getElementById("notificationsBtn").addEventListener("click", () => {
     if (isPushEnabled()) disablePushNotifications();
     else enablePushNotifications();
   });
+  document.getElementById("syncCreateBtn").addEventListener("click", createOnlineCalendar);
+  document.getElementById("shareParentLinkBtn").addEventListener("click", () => shareSyncLink("parent"));
+  document.getElementById("shareKidsLinkBtn").addEventListener("click", () => shareSyncLink("kids"));
+  document.getElementById("rotateKidsLinkBtn").addEventListener("click", rotateKidsLink);
+  document.getElementById("syncLeaveBtn").addEventListener("click", leaveOnlineCalendar);
+  syncEngine.start();
   document.getElementById("exportBtn").addEventListener("click", exportBackup);
   document.getElementById("restoreBtn").addEventListener("click", triggerRestore);
   document.getElementById("restoreInput").addEventListener("change", handleRestoreFile);
@@ -2052,11 +2513,26 @@ function init() {
     // Once a newly-installed service worker takes over, the page it took
     // over on is still running the old cached app.js — reload once so the
     // new version actually shows up instead of waiting for the next launch.
+    // Not on a first install (nothing old to replace), and never while a
+    // dialog is open: the reload would close it and drop what it was asking.
+    // Not right after it closes either: the answer may have started async work
+    // (share sheet, retried push, join) a reload would kill — so wait until the
+    // page is backgrounded.
     let reloadedForNewVersion = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    const reloadWhenIdle = () => {
+      if (!document.querySelector("dialog[open]")) {
+        window.location.reload();
+        return;
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") window.location.reload();
+      });
+    };
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloadedForNewVersion) return;
+      if (!hadController || reloadedForNewVersion) return;
       reloadedForNewVersion = true;
-      window.location.reload();
+      reloadWhenIdle();
     });
   }
 }

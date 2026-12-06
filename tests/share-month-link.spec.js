@@ -41,6 +41,9 @@ async function buildShareLink(page) {
 }
 
 test("opening a shared-month link overwrites that month only, after confirmation", async ({ page }) => {
+  // These specs assume "today" is mid-August 2026; pin the clock so they
+  // keep passing no matter when they run.
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
   await page.goto("/", { waitUntil: "load" });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: "load" });
@@ -71,6 +74,11 @@ test("opening a shared-month link overwrites that month only, after confirmation
   expect(importText).toContain("AUGUST");
 
   await page.locator('#importDialog button[value="accept"]').click();
+  // The merge runs in the dialog's "close" handler, which fires after the click returns.
+  await page.waitForSelector("#importDialog:not([open])", { state: "attached" });
+  // [open] is removed before the queued "close" event runs, so wait for its
+  // effect (the hash is stripped once the dialog is answered).
+  await page.waitForFunction(() => location.hash === "");
   await page.waitForFunction(() => document.getElementById("dayGrid").children.length > 0);
 
   const result = await page.evaluate(() => ({
@@ -110,6 +118,8 @@ test("declining the import prompt leaves the recipient's data unchanged", async 
   await page.waitForSelector("#importDialog[open]");
   await page.locator('#importDialog button[value="decline"]').click();
   await page.waitForFunction(() => document.getElementById("dayGrid").children.length > 0);
+  // The hash is now stripped once the dialog closes, not before it is answered.
+  await page.waitForFunction(() => location.hash === "");
 
   const result = await page.evaluate(() => ({
     entries: state.entries,

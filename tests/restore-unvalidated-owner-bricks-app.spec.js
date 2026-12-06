@@ -29,6 +29,12 @@
 // load, and/or guards applyOwnerVisual), so the poisoned value is dropped
 // or sanitized instead of crashing render()/init().
 const { test } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -71,6 +77,8 @@ test("an unvalidated owner value in a restored backup did not crash render()/ini
   await page.locator("#settingsBtn").click();
   await page.locator("#restoreBtn").click();
   await page.locator("#restoreInput").setInputFiles(backupPath);
+  // The restore confirmation is an in-app dialog (window.confirm is a no-op in the iOS home-screen app).
+  await page.locator('#confirmDialog button[value="accept"]').click();
 
   // handleRestoreFile writes state.entries to localStorage as part of the
   // restore (on current buggy code, BEFORE render() runs and crashes) -

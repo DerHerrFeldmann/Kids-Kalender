@@ -55,6 +55,9 @@ const WCAG_AA_NORMAL_TEXT = 4.5;
 
 test("painted day numbers stay readable against their cell fill in dark mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
+  // These specs assume "today" is mid-August 2026; pin the clock so they
+  // keep passing no matter when they run.
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
   await page.goto("/index.html");
 
   // Seed deterministic custody assignments for the currently displayed

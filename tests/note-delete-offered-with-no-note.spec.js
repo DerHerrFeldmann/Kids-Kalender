@@ -62,7 +62,13 @@ test("note-less day does not offer 'Notiz löschen', noted day does", async ({ p
     // aren't attached yet. Wait for the cell to be genuinely visible again
     // first so this doesn't flake.
     await cellHandle.waitFor({ state: "visible", timeout: 5000 });
-    const box = await cellHandle.boundingBox();
+    // The rebuild can still detach the node between waitFor() and here, in
+    // which case boundingBox() is null: retry until the new cell is laid out.
+    let box = null;
+    for (let attempt = 0; attempt < 100 && !box; attempt++) {
+      box = await cellHandle.boundingBox();
+      if (!box) await page.waitForTimeout(50);
+    }
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
     await page.mouse.move(cx, cy);

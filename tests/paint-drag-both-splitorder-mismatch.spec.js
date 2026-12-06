@@ -19,6 +19,12 @@
 //    invariant covered even though the per-cell fix above means not every
 //    touched day becomes "both" anymore.
 const { test, expect } = require("@playwright/test");
+
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
 const assert = require("node:assert");
 
 // A mobile-sized viewport so the whole month grid (including the row

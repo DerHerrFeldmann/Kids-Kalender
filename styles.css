@@ -7,6 +7,8 @@
   --weekend-bg: #f8f8fa;
   --weekday-fg: #5b5b60;
   --line: rgba(0, 0, 0, 0.1);
+  /* Boundary of text inputs: >= 3:1 against the dialog background (WCAG 1.4.11). */
+  --input-border: #8a8a8e;
   --chip-bg: #e9e9ec;
   --p1-color: #a3cf8f;
   --p2-color: #f7dd86;
@@ -20,6 +22,7 @@
   --p2-ink: #1c1c1e;
   --p2-ink-on: #ffffff;
   --danger: #d70015;
+  --danger-ink: #ffffff;
   color-scheme: light dark;
 
   /* 4px spacing scale — every gap/padding below snaps to one of these. */
@@ -34,6 +37,11 @@
   --font-md: 16px;
   --font-lg: 20px;
   --font-xl: 28px;
+
+  /* Corner radii — three steps (pills/circles stay 999px/50%). */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -46,8 +54,10 @@
     --weekend-bg: #17171a;
     --weekday-fg: #9a9aa0;
     --line: rgba(255, 255, 255, 0.14);
+    --input-border: #7c7c80;
     --chip-bg: #2c2c2e;
     --danger: #ff453a;
+    --danger-ink: #1c1c1e;
   }
 
   .calendar-card {
@@ -98,12 +108,20 @@ html, body {
 
 .month-nav {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-1);
 }
 
 .topbar-end {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-1);
+}
+
+/* The six 44px touch targets plus "Heute" need ~345px; trim the side padding
+   so the bar fits 360px phones instead of scrolling sideways. */
+@media (max-width: 380px) {
+  .topbar {
+    padding-inline: var(--space-2);
+  }
 }
 
 .icon-btn {
@@ -119,7 +137,19 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
+}
+
+/* Seven controls at 44px overflow a 320px viewport (WCAG 1.4.10). */
+@media (max-width: 340px) {
+  .month-nav,
+  .topbar-end {
+    gap: 0;
+  }
+
+  .icon-btn {
+    min-width: 38px;
+  }
 }
 
 .icon-btn.active {
@@ -141,7 +171,12 @@ html, body {
   color: var(--ink);
   font-size: var(--font-xs);
   text-align: center;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
+}
+
+/* Unlike #paintModeHint (above the card), this one sits below it. */
+#notesHint {
+  margin: var(--space-3) 0 0;
 }
 
 .notes-hint-dismiss {
@@ -160,6 +195,13 @@ html, body {
   color: var(--ink);
   padding: var(--space-2) var(--space-3);
   min-height: 44px;
+  /* Keep the 44px tap target but out of the line box, so the hint stays as
+     tall as its text. */
+  margin-block: -16px;
+}
+
+.icon-btn.active:active {
+  background: var(--ink);
 }
 
 .icon-btn:active,
@@ -188,9 +230,32 @@ html, body {
   outline-offset: 2px;
 }
 
+/* Neighbouring cells are positioned and paint over an outer outline, and the
+   card clips it at the edges: lift the cell and draw the ring inside it. */
+.day-cell:focus-visible {
+  z-index: 1;
+  outline-offset: -2px;
+}
+
+/* The ring now sits on the owner's fill, where the global --ink can vanish
+   (light ink on a light pastel in dark mode): use the fill's own ink. A split
+   cell takes the ink of its base fill. */
+.day-cell.p1:focus-visible {
+  outline-color: var(--p1-ink);
+}
+
+.day-cell.p2:focus-visible {
+  outline-color: var(--p2-ink);
+}
+
+.day-cell.both:focus-visible {
+  outline-color: var(--cell-first-ink, var(--p2-ink));
+}
+
 .icon-btn svg {
   width: 22px;
   height: 22px;
+  stroke-width: 2;
   display: block;
 }
 
@@ -209,7 +274,7 @@ main {
 
 .calendar-card {
   background: var(--card-bg);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
 }
@@ -347,6 +412,11 @@ main {
 
 .day-cell.both .note-dot {
   background: var(--cell-first-ink, var(--p2-ink));
+  /* The bottom-right corner lies on the split diagonal, so stack the dot
+     above the owner initials in the base triangle instead. */
+  right: auto;
+  left: var(--space-1);
+  bottom: calc(var(--space-1) + 16px);
 }
 
 /* Non-color cue for who owns a day (WCAG 1.4.1) — the owner's initial(s),
@@ -355,7 +425,7 @@ main {
   position: absolute;
   bottom: var(--space-1);
   left: var(--space-1);
-  font-size: 9px;
+  font-size: var(--font-xs);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
@@ -437,6 +507,7 @@ main {
 
 .stats-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: center;
   padding: var(--space-3) 0 var(--space-1);
@@ -450,6 +521,15 @@ main {
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
+}
+
+/* Long names would push a nowrap chip past the viewport: let the text wrap
+   (centred) only when the line really doesn't fit. */
+@media (max-width: 400px) {
+  .stat-chip {
+    white-space: normal;
+    text-align: center;
+  }
 }
 
 /* The handover line is the app's headline answer ("who has the kids next");
@@ -477,6 +557,7 @@ main {
 
 .brush-bar {
   display: flex;
+  flex-wrap: wrap;
   padding: var(--space-4);
   padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   justify-content: center;
@@ -488,7 +569,10 @@ main {
 
 .brush-group {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-3);
+  max-width: 100%;
 }
 
 .brush-btn {
@@ -499,7 +583,7 @@ main {
   gap: var(--space-2);
   border: 2px solid transparent;
   background: transparent;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-4);
   font-size: var(--font-md);
   font-weight: 600;
@@ -511,6 +595,15 @@ main {
   border-color: var(--ink);
 }
 
+.brush-btn {
+  max-width: 100%;
+}
+
+.brush-btn span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .brush-btn .dot {
   width: 14px;
   height: 14px;
@@ -520,11 +613,18 @@ main {
 
 .settings-dialog {
   border: none;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   padding: 0;
   width: min(340px, 90vw);
   background: var(--card-bg);
   color: var(--ink);
+}
+
+/* Focused programmatically on open (see openSettings()); a ring around the
+   whole dialog is noise. */
+.settings-dialog:focus,
+.settings-dialog:focus-visible {
+  outline: none;
 }
 
 .settings-dialog::backdrop {
@@ -541,6 +641,17 @@ main {
 .settings-form h2 {
   margin: 0;
   font-size: var(--font-lg);
+}
+
+/* Section headings share the small-caps treatment of the person groups so the
+   dialog title is the only large heading. */
+.settings-form h3 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-xs);
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
 }
 
 .settings-form label {
@@ -567,8 +678,8 @@ main {
 
 .settings-form input[type="text"] {
   padding: var(--space-2) var(--space-3);
-  border-radius: 10px;
-  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--input-border);
   font-size: var(--font-md);
   background: var(--card-bg);
   color: var(--ink);
@@ -578,8 +689,17 @@ main {
   width: 100%;
   height: 40px;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 0;
+}
+
+.settings-form input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.settings-form input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: var(--radius-sm);
 }
 
 .settings-hint {
@@ -592,6 +712,10 @@ main {
 .settings-actions {
   display: flex;
   gap: var(--space-2);
+}
+
+.settings-actions[hidden] {
+  display: none;
 }
 
 /* Speichern comes first in the markup so pressing Enter in the note field
@@ -613,11 +737,16 @@ main {
   appearance: none;
   -webkit-appearance: none;
   border: none;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   padding: var(--space-3);
   font-size: var(--font-md);
   font-weight: 600;
   font-family: inherit;
+}
+
+.primary-btn.danger {
+  background: var(--danger);
+  color: var(--danger-ink);
 }
 
 .primary-btn {
@@ -636,7 +765,7 @@ main {
 .text-btn {
   display: block;
   width: 100%;
-  margin-top: var(--space-3);
+  margin-top: calc(-1 * var(--space-2));
   background: none;
   border: none;
   appearance: none;
@@ -700,4 +829,36 @@ main {
   .brush-bar {
     position: static;
   }
+}
+
+/* A device opened with a read-only link: the brush bar has nothing to do
+   there, so it gives way to a one-line status. */
+.readonly-note {
+  margin: 0;
+  flex-basis: 100%;
+  width: 100%;
+  text-align: center;
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+
+/* Live regions must stay in the accessibility tree to be announced, so when
+   empty they are taken out of layout instead of being `hidden`. */
+.readonly-note:empty,
+#syncStatus:empty {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+body.read-only .brush-group,
+body.read-only #paintModeBtn,
+body.read-only #undoBtn,
+body.read-only #notesHint {
+  display: none;
+}
+
+#conflictDialogText {
+  white-space: pre-line;
 }

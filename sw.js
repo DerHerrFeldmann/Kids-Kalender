@@ -1,8 +1,9 @@
-const CACHE_NAME = "kk-cache-v4";
+const CACHE_NAME = "kk-cache-v5";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./sync.js",
   "./app.js",
   "./manifest.json",
   "./icons/icon-180.png",
@@ -28,6 +29,9 @@ self.addEventListener("activate", (event) => {
 // the moment the phone is next online, not on some later reload. The cache
 // only kicks in as a fallback when there's no connection at all.
 self.addEventListener("fetch", (event) => {
+  // Only the app shell: API calls (cross-origin, POST) must reach the network
+  // or fail, never be answered from the cache -- offline would look "synced".
+  if (event.request.method !== "GET" || new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     // A plain fetch() still honors the browser's ordinary HTTP cache, so a
     // deploy landing within an asset's Cache-Control max-age window could
@@ -52,7 +56,7 @@ self.addEventListener("push", (event) => {
   const data = event.data ? event.data.json() : {};
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title || "Kinder Kalender", { body: data.body || "" }),
+      self.registration.showNotification(data.title || "Apartogether", { body: data.body || "" }),
       updateBadge(data.badge),
     ])
   );

@@ -8,6 +8,12 @@
 // lone tap on it would have used, based on *that cell's own* current owner.
 const { test, expect } = require("@playwright/test");
 
+// These specs derive dates from "today"; pin the clock so they keep passing
+// no matter when they run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-12T12:00:00"));
+});
+
 test.use({ viewport: { width: 480, height: 1000 }, serviceWorkers: "block" });
 
 test('dragging from an empty day across a day owned by the other parent turns that day "both" instead of overwriting it', async ({ page }) => {
