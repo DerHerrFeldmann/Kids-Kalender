@@ -2429,6 +2429,8 @@ function refreshIfDayChanged() {
 function init() {
   loadState();
   render();
+  // iOS Safari only applies :active styles once some touchstart listener exists.
+  document.addEventListener("touchstart", () => {}, { passive: true });
   document.addEventListener("visibilitychange", refreshIfDayChanged);
   window.addEventListener("focus", refreshIfDayChanged);
   updateSyncUi();
