@@ -4,9 +4,12 @@
 // removed): the letters were redundant with the fill and cluttered the grid.
 // The resulting WCAG 1.4.1 "Use of Color" limitation for sighted users who
 // cannot distinguish the two colors is knowingly accepted; screen-reader
-// users still get the owner via the aria-label.
-// This test pins that decision: no .owner-mark / extra visible text in cells,
-// and the aria-label names the owner.
+// users still get the owner via the aria-label. Anyone who needs a non-color
+// cue can opt in per device via Einstellungen > Barrierefreiheit >
+// "Barrierefreiheit-Hilfen", which brings the initials back (see
+// a11y-aids-opt-in.spec.js).
+// This test pins the default-OFF decision: no .owner-mark / extra visible
+// text in cells, and the aria-label names the owner.
 const { test, expect } = require("@playwright/test");
 
 // These specs derive dates from "today"; pin the clock so they keep passing

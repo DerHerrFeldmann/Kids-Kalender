@@ -311,6 +311,9 @@ const JSON_FIELDS = {
 const SETTINGS_STORAGE_KEY = "kk.settings";
 const ACTIVE_BRUSH_STORAGE_KEY = "kk.activeBrush";
 const NOTES_HINT_DISMISSED_STORAGE_KEY = "kk.notesHintDismissed";
+// Device-local on purpose: kept out of state.settings so sync, backup and
+// restore never carry one person's accessibility needs to another device.
+const A11Y_AIDS_STORAGE_KEY = "kk.a11yAids";
 
 // A literal "null"/number/array/etc is valid JSON but not a usable map.
 function asPlainObjectOrFallback(value, fallback) {
@@ -612,6 +615,23 @@ function ownerLabelText(owner) {
   return "nicht zugeteilt";
 }
 
+/** Whether the opt-in "Barrierefreiheit-Hilfen" are on (see initA11yAids()); the body class is the single source of truth, also for the CSS. */
+function a11yAidsOn() {
+  return document.body.classList.contains("a11y-aids");
+}
+
+/** First letter of a person's name, upper-cased, for the in-cell owner glyph (falls back to "?" for an empty name). */
+function ownerInitial(name) {
+  return (String(name || "").trim().charAt(0) || "?").toUpperCase();
+}
+
+/** Non-color cue for who owns a day (WCAG 1.4.1), shown only with the a11y aids on: the owner's initial, or both initials on a shared day. */
+function ownerGlyph(owner) {
+  if (owner === "both") return `${ownerInitial(nameOf("p1"))}${ownerInitial(nameOf("p2"))}`;
+  if (owner === "p1" || owner === "p2") return ownerInitial(nameOf(owner));
+  return "";
+}
+
 /** Applies owner-dependent classes/colors to an already-built cell — reused to repaint a cell live during a paint drag without rebuilding the whole grid. Also (re)builds the aria-label, since ownership and note presence are otherwise conveyed only by color/opacity and a bare dot. `info` lets a caller that already has describeCell(date)'s result (buildDayCell) pass it in instead of it being recomputed here. */
 function applyOwnerVisual(cell, date, info = describeCell(date)) {
   cell.classList.remove("p1", "p2", "both");
@@ -638,7 +658,22 @@ function applyOwnerVisual(cell, date, info = describeCell(date)) {
     cell.style.removeProperty("--cell-second-ink");
     cell.style.removeProperty("--cell-second-ink-on");
   }
-  let label = `${formatFullDate(date)}, ${ownerLabelText(owner)}`;
+  // See ownerGlyph(); aria-hidden since the aria-label below already
+  // announces the owner in full.
+  const glyph = a11yAidsOn() ? ownerGlyph(owner) : "";
+  let mark = cell.querySelector(".owner-mark");
+  if (!glyph) {
+    if (mark) mark.remove();
+  } else {
+    if (!mark) {
+      mark = document.createElement("span");
+      mark.className = "owner-mark";
+      mark.setAttribute("aria-hidden", "true");
+      cell.appendChild(mark);
+    }
+    mark.textContent = glyph;
+  }
+  let label =`${formatFullDate(date)}, ${ownerLabelText(owner)}`;
   if (hasNote) label += `, Notiz: ${state.notes[key]}`;
   if (cell.classList.contains("outside")) label += ", anderer Monat";
   if (cell.classList.contains("today")) label += ", heute";
@@ -1018,6 +1053,14 @@ function drawCalendarToCanvas(canvas) {
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(String(date.getDate()), x + 10, y + 8);
+    if (cellInfo.owner !== "none" && a11yAidsOn()) {
+      // Same cue as .owner-mark in the app: initials over the base fill,
+      // well left of the (split) note dot.
+      ctx.fillStyle = inkFor(dotFill);
+      ctx.font = canvasFont(700, 18);
+      ctx.textBaseline = "bottom";
+      ctx.fillText(ownerGlyph(cellInfo.owner), x + 10, y + cellH - 8);
+    }
     if (cellInfo.hasNote) {
       ctx.beginPath();
       ctx.fillStyle = inkFor(dotFill);
@@ -2078,6 +2121,13 @@ function initPaintDragTracking() {
 const SWIPE_THRESHOLD = 60;
 const SLIDE_DURATION = 220; // ms for a button-triggered slide, or a drag's remaining distance
 
+// Honors the OS "Bewegung reduzieren" setting: month changes then land
+// instantly instead of sliding. A drag still follows the finger (direct
+// manipulation, not animation).
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function isViewportSliding() {
   return document.getElementById("calendarViewport").classList.contains("sliding");
 }
@@ -2150,8 +2200,8 @@ function slideToMonth(delta, fromDx = 0, existingPeekCard = null) {
   viewport.style.height = `${blendedHeight(cardHeight, peekHeight, Math.abs(fromDx) / width)}px`;
   void card.offsetHeight;
 
-  if (Math.abs(fromDx - targetDx) < 1) {
-    finish(); // already fully there (e.g. a drag that reached the edge) — nothing left to animate
+  if (Math.abs(fromDx - targetDx) < 1 || prefersReducedMotion()) {
+    finish(); // already fully there (e.g. a drag that reached the edge), or no animation wanted
     return;
   }
 
@@ -2187,7 +2237,7 @@ function cancelSlide(fromDx, peekCard, peekDelta, width) {
 
   const finish = () => resetSlideDom(card, viewport, peekCard);
 
-  if (Math.abs(fromDx) < 1) {
+  if (Math.abs(fromDx) < 1 || prefersReducedMotion()) {
     finish();
     return;
   }
@@ -2408,8 +2458,24 @@ function refreshIfDayChanged() {
   if (document.visibilityState === "visible" && dateKey(new Date()) !== renderedDayKey) render();
 }
 
+/** Device-local opt-in for non-color owner cues and stronger contrast
+ * (body.a11y-aids, see styles.css and ownerGlyph()). Read before the first
+ * render so the initials are there from the start. */
+function initA11yAids() {
+  const input = document.getElementById("a11yAidsInput");
+  input.checked = localStorage.getItem(A11Y_AIDS_STORAGE_KEY) === "1";
+  document.body.classList.toggle("a11y-aids", input.checked);
+  input.addEventListener("change", () => {
+    if (input.checked) localStorage.setItem(A11Y_AIDS_STORAGE_KEY, "1");
+    else localStorage.removeItem(A11Y_AIDS_STORAGE_KEY);
+    document.body.classList.toggle("a11y-aids", input.checked);
+    render(); // adds/removes the .owner-mark initials
+  });
+}
+
 function init() {
   loadState();
+  initA11yAids();
   render();
   // iOS Safari only applies :active styles once some touchstart listener exists.
   document.addEventListener("touchstart", () => {}, { passive: true });

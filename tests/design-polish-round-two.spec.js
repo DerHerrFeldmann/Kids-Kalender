@@ -65,7 +65,7 @@ test("settings section headings rank below the dialog title", async ({ page }) =
       sections: [...document.querySelectorAll("#settingsDialog h3")].map((h) => px(h)),
     };
   });
-  expect(sizes.sections).toHaveLength(3);
+  expect(sizes.sections).toHaveLength(4); // Online-Kalender, Benachrichtigungen, Barrierefreiheit, Daten
   for (const size of sizes.sections) expect(size).toBeLessThan(sizes.title);
 });
 
