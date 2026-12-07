@@ -31,7 +31,7 @@ test("subscribing sends the app language", async ({ page }) => {
   await open(page);
   await fakeBackend(page);
   await page.evaluate(async () => {
-    I18n.setLanguage("fr");
+    await I18n.setLanguage("fr");
     const sub = { unsubscribe: async () => true, toJSON: () => ({ endpoint: "https://push.example/x", keys: { p256dh: "p", auth: "a" } }) };
     let current = null;
     const pushManager = { getSubscription: async () => current, subscribe: async () => (current = sub) };

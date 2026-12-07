@@ -78,16 +78,22 @@ test("every key the app uses exists in English, and every English key is used", 
   expect([...bases].filter((k) => !used.has(k)), "in en but never used").toEqual([]);
 });
 
-test("every dictionary is loaded by index.html (after i18n.js, before the app files) and precached by sw.js", () => {
+test("only English is a <script> in index.html (after i18n.js, before the app files); every dictionary is precached by sw.js and listed in I18n.languages with its meta", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
   expect(sw).toContain('"./i18n.js"');
-  for (const { file } of loadLocales()) {
-    const src = `locales/${file}`;
-    expect(scripts.indexOf(src), `${src} in index.html`).toBeGreaterThan(scripts.indexOf("i18n.js"));
-    expect(scripts.indexOf(src), `${src} before the app files`).toBeLessThan(scripts.indexOf(appFiles()[0]));
-    expect(sw, `${src} in sw.js ASSETS`).toContain(`"./${src}"`);
+  // The active language's file is loaded on demand (see i18n.js), not by a tag.
+  expect(scripts.filter((s) => s.startsWith("locales/"))).toEqual(["locales/en.js"]);
+  expect(scripts.indexOf("locales/en.js")).toBeGreaterThan(scripts.indexOf("i18n.js"));
+  expect(scripts.indexOf("locales/en.js")).toBeLessThan(scripts.indexOf(appFiles()[0]));
+  const locales = loadLocales();
+  for (const { file } of locales) expect(sw, `locales/${file} in sw.js ASSETS`).toContain(`"./locales/${file}"`);
+  // The static manifest the picker shows before any dictionary is loaded.
+  const I18n = require(path.join(ROOT, "i18n.js"));
+  expect(I18n.languages.map((l) => l.code).sort()).toEqual(locales.map((l) => l.code).sort());
+  for (const { code, meta } of locales) {
+    expect(I18n.languages.find((l) => l.code === code), `${code}: manifest = file meta`).toEqual({ code, ...meta });
   }
 });
 
@@ -401,10 +407,10 @@ test("no raw keys or missing-translation warnings during a smoke pass in both la
     await page.keyboard.press("Escape");
   }
   // And every key of every dictionary, as the app would ask for it.
-  const raw = await page.evaluate(() => {
+  const raw = await page.evaluate(async () => {
     const out = [];
     for (const lang of I18n.languages.map((l) => l.code)) {
-      I18n.setLanguage(lang);
+      await I18n.setLanguage(lang);
       for (const key of Object.keys(I18n.dictionaries.en)) {
         const base = key.replace(/_(zero|one|two|few|many|other)$/, "");
         for (const count of [0, 1, 2, 5, 11, 100]) if (I18n.t(base, { count }) === base) out.push(`${lang}:${base}`);

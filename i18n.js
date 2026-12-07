@@ -2,9 +2,13 @@
 // and which language is active. English is the base language: the source of
 // truth for keys and the fallback for anything another dictionary lacks.
 //
-// Each language is one file in locales/ that calls I18n.register(); adding a
-// language means adding that file (plus its <script> tag in index.html and
-// its entry in sw.js's precache list).
+// Each language is one file in locales/ that calls I18n.register(). Only
+// English (locales/en.js, the fallback) is a <script> tag in index.html; the
+// active language's file is written in right after i18n.js while the page is
+// still parsing, and a language picked later is loaded on demand. All files
+// are in sw.js's precache, so every language also works offline. Adding a
+// language means adding its file, its `languages` entry below and its sw.js
+// entry (tests/i18n.spec.js checks all three agree).
 //
 // The choice is device-local (like the Barrierefreiheit-Hilfen): kept under
 // its own localStorage key, never synced or backed up. No key = "Automatic",
@@ -17,21 +21,40 @@ const I18n = (() => {
   const BASE = "en";
   const PLURAL_SUFFIXES = ["zero", "one", "two", "few", "many", "other"];
 
+  // Every language the app has, in picker order, known before any of their
+  // dictionaries is loaded. name is the language's own name ("Deutsch"),
+  // shown as is in every UI language. Must equal each locale file's meta.
+  const languages = [
+    { code: "en", name: "English", dir: "ltr", locale: "en-US" },
+    { code: "de", name: "Deutsch", dir: "ltr", locale: "de-DE" },
+    { code: "es", name: "Español", dir: "ltr", locale: "es-ES" },
+    { code: "fr", name: "Français", dir: "ltr", locale: "fr-FR" },
+    { code: "it", name: "Italiano", dir: "ltr", locale: "it-IT" },
+    { code: "pt", name: "Português", dir: "ltr", locale: "pt-BR" },
+    { code: "ru", name: "Русский", dir: "ltr", locale: "ru-RU" },
+    { code: "tr", name: "Türkçe", dir: "ltr", locale: "tr-TR" },
+    { code: "id", name: "Bahasa Indonesia", dir: "ltr", locale: "id-ID" },
+    { code: "ko", name: "한국어", dir: "ltr", locale: "ko-KR" },
+    { code: "ja", name: "日本語", dir: "ltr", locale: "ja-JP" },
+    { code: "zh-Hans", name: "简体中文", dir: "ltr", locale: "zh-CN" },
+    { code: "hi", name: "हिन्दी", dir: "ltr", locale: "hi-IN" },
+    { code: "ar", name: "العربية", dir: "rtl", locale: "ar" },
+  ];
+  // The loaded ones only: en at startup plus whatever was asked for since.
   const dictionaries = {};
-  // [{ code, name, dir, locale }] in registration order; name is the
-  // language's own name ("Deutsch"), shown as is in every UI language.
-  const languages = [];
+  // In-flight loads by code, so asking twice fetches once.
+  const loading = {};
   const listeners = [];
   const warned = new Set();
   // Per language code; locale() runs for every date and number on screen.
   let localeCache = {};
   let current = null;
+  // Bumped by every switch, so only the last one asked for is applied when
+  // several dictionaries are still on their way.
+  let switchSeq = 0;
 
   function register(code, meta, dict) {
-    if (!dictionaries[code]) languages.push({ code, name: meta.name, dir: meta.dir || "ltr", locale: meta.locale || code });
     dictionaries[code] = dict;
-    current = null; // re-resolve: the stored/device language may only exist now
-    localeCache = {};
   }
 
   function info(code) {
@@ -47,11 +70,11 @@ const I18n = (() => {
     }
   }
 
-  /** The stored choice if it names a registered language, else null ("auto"). */
+  /** The stored choice if it names a known language, else null ("auto"). */
   function storedChoice() {
     try {
       const code = storage()?.getItem(STORAGE_KEY);
-      return code && dictionaries[code] ? code : null;
+      return code && info(code) ? code : null;
     } catch {
       return null;
     }
@@ -66,7 +89,7 @@ const I18n = (() => {
 
   // Chinese is chosen by script, not region: zh-TW/zh-HK/zh-MO mean
   // Traditional, everything else Simplified. Only matters once a zh-Hans or
-  // zh-Hant dictionary is registered.
+  // zh-Hant language is listed.
   function chineseScript(lower) {
     if (/-hant\b/.test(lower) || /-(tw|hk|mo)\b/.test(lower)) return "zh-Hant";
     return "zh-Hans";
@@ -77,10 +100,10 @@ const I18n = (() => {
   const LEGACY_PRIMARY = { in: "id", iw: "he", ji: "yi" };
 
   function codeFor(lowerCode) {
-    return Object.keys(dictionaries).find((code) => code.toLowerCase() === lowerCode) || null;
+    return languages.find(({ code }) => code.toLowerCase() === lowerCode)?.code || null;
   }
 
-  /** Best registered language for a list of BCP 47 tags, in preference order: per tag the exact match, then its primary subtag. */
+  /** Best known language for a list of BCP 47 tags, in preference order: per tag the exact match, then its primary subtag. */
   function match(tags) {
     for (const tag of tags) {
       const subtags = String(tag || "").toLowerCase().replace(/_/g, "-").split("-");
@@ -99,14 +122,44 @@ const I18n = (() => {
     return null;
   }
 
-  /** Stored choice, else the device language if supported, else English. */
+  /** Stored choice, else the device language if supported, else English. Needs no dictionary loaded. */
   function resolve() {
-    return storedChoice() || match(deviceTags()) || BASE;
+    return storedChoice() || deviceLanguage();
   }
 
+  function deviceLanguage() {
+    return match(deviceTags()) || BASE;
+  }
+
+  /** The active language: the resolved one once its dictionary is loaded, English until then. */
   function lang() {
-    if (!current) current = resolve();
+    if (!current) {
+      const code = resolve();
+      current = dictionaries[code] ? code : BASE;
+    }
     return current;
+  }
+
+  /** Loads a language's dictionary (classic script, like the eager ones; the service worker answers it offline). Resolves to whether it is available; a failure can be retried. */
+  function load(code) {
+    if (dictionaries[code]) return Promise.resolve(true);
+    if (!info(code) || typeof document === "undefined") return Promise.resolve(false);
+    if (!loading[code]) {
+      loading[code] = new Promise((done) => {
+        const script = document.createElement("script");
+        script.src = `locales/${code}.js`;
+        script.onload = () => done(Boolean(dictionaries[code]));
+        script.onerror = () => {
+          script.remove();
+          done(false);
+        };
+        document.head.append(script);
+      }).then((ok) => {
+        delete loading[code];
+        return ok;
+      });
+    }
+    return loading[code];
   }
 
   /** "auto" or the stored language code. */
@@ -188,18 +241,38 @@ const I18n = (() => {
     for (const cb of listeners) cb(lang());
   }
 
-  /** Switches the UI language ("auto" = follow the device), persists it on this device and notifies onChange listeners. */
-  function setLanguage(code) {
+  function commit(picked, code) {
     const store = storage();
     try {
-      if (code === "auto" || !dictionaries[code]) store?.removeItem(STORAGE_KEY);
-      else store?.setItem(STORAGE_KEY, code);
+      if (picked === "auto") store?.removeItem(STORAGE_KEY);
+      else store?.setItem(STORAGE_KEY, picked);
     } catch {
       // Storage full/blocked: the switch still applies for this session.
     }
-    current = code !== "auto" && dictionaries[code] ? code : null;
+    current = code;
     if (typeof document !== "undefined") apply(document);
     notify();
+  }
+
+  /**
+   * Switches the UI language ("auto" = follow the device), persists it on this
+   * device and notifies onChange listeners. At once if the dictionary is
+   * loaded, else once it is; resolves to whether the switch happened. If it
+   * can't be loaded nothing changes (language, stored choice, screen).
+   */
+  function setLanguage(code) {
+    const picked = info(code) ? code : "auto";
+    const target = picked === "auto" ? deviceLanguage() : picked;
+    const seq = ++switchSeq;
+    if (dictionaries[target]) {
+      commit(picked, target);
+      return Promise.resolve(true);
+    }
+    return load(target).then((ok) => {
+      if (!ok || seq !== switchSeq) return false;
+      commit(picked, target);
+      return true;
+    });
   }
 
   function onChange(cb) {
@@ -211,12 +284,8 @@ const I18n = (() => {
   if (typeof window !== "undefined" && window.addEventListener) {
     window.addEventListener("languagechange", () => {
       localeCache = {};
-      if (storedChoice()) return;
-      const next = resolve();
-      if (next === current) return;
-      current = next;
-      apply(document);
-      notify();
+      if (storedChoice() || deviceLanguage() === lang()) return;
+      setLanguage("auto");
     });
   }
 
@@ -239,5 +308,14 @@ const I18n = (() => {
     onChange,
   };
 })();
+
+// The active language's dictionary must be there before the app's first
+// render (no English flash, no raw keys): while index.html is still being
+// parsed, write its <script> in right after this one. Parser-inserted, it runs
+// before the app files below it, like the old static tags did.
+if (typeof document !== "undefined" && document.readyState === "loading") {
+  const code = I18n.resolve();
+  if (code !== I18n.BASE) document.write(`<script src="locales/${code}.js"></script>`);
+}
 
 if (typeof module !== "undefined") module.exports = I18n;
