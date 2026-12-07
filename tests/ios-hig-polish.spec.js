@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const fs = require("fs");
 const zlib = require("zlib");
 const path = require("path");
+const { readAppSource } = require("./support/app-source");
 
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => {
@@ -131,7 +132,7 @@ test("buttons give pressed feedback", async ({ page }) => {
 });
 
 test("touchstart no-op listener makes iOS apply :active", async ({ page }) => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const src = readAppSource();
   expect(src).toMatch(/document\.addEventListener\("touchstart",\s*\(\)\s*=>\s*\{\},\s*\{\s*passive:\s*true\s*\}\)/);
 });
 

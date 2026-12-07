@@ -232,7 +232,7 @@
   </dialog>
 
   <!-- Datenschutz: a read-only sheet over Settings, like the language
-       picker. app.js fills in the status line and the expiry (days). -->
+       picker. app-settings.js fills in the status line and the expiry (days). -->
   <dialog id="privacyDialog" class="sheet" aria-labelledby="privacyDialogTitle" tabindex="-1">
     <form method="dialog" class="settings-form">
       <div class="sheet-nav">
@@ -276,9 +276,9 @@
 
   <!-- Note: a sheet like Settings. "Save" is the first submit in DOM
        order; the grid puts it on the right. The field is multi-line (Enter
-       adds a line, Cmd/Ctrl+Enter saves) and fills the sheet; app.js sets
-       its maxlength from SYNC_MAX_NOTE_LENGTH and keeps the sheet above the
-       keyboard (--vvh). -->
+       adds a line, Cmd/Ctrl+Enter saves) and fills the sheet; app-init.js sets
+       its maxlength from SYNC_MAX_NOTE_LENGTH and app-notes.js keeps the sheet
+       above the keyboard (--vvh). -->
   <dialog id="noteDialog" class="sheet note-sheet" aria-labelledby="noteDialogTitle" tabindex="-1">
     <form method="dialog" class="settings-form">
       <div class="sheet-nav">
@@ -387,6 +387,17 @@
   <script src="locales/hi.js"></script>
   <script src="locales/ar.js"></script>
   <script src="sync.js"></script>
-  <script src="app.js"></script>
+  <script src="app-model.js"></script>
+  <script src="app-storage.js"></script>
+  <script src="app-editing.js"></script>
+  <script src="app-grid.js"></script>
+  <script src="app-dialogs.js"></script>
+  <script src="app-notes.js"></script>
+  <script src="app-share.js"></script>
+  <script src="app-sync.js"></script>
+  <script src="app-push.js"></script>
+  <script src="app-settings.js"></script>
+  <script src="app-gestures.js"></script>
+  <script src="app-init.js"></script>
 </body>
 </html>

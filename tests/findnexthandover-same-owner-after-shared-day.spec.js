@@ -29,6 +29,7 @@ const { test } = require("@playwright/test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
+const { readAppSource } = require("./support/app-source");
 
 const APP_JS_PATH = path.join(__dirname, "..", "app.js");
 
@@ -64,7 +65,7 @@ function extractConst(source, name) {
 }
 
 function loadHandoverLogic() {
-  const source = fs.readFileSync(APP_JS_PATH, "utf8");
+  const source = readAppSource();
 
   const snippet = [
     "const state = { entries: {} };",

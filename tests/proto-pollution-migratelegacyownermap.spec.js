@@ -25,6 +25,7 @@ const { test } = require("@playwright/test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
+const { readAppSource } = require("./support/app-source");
 const vm = require("node:vm");
 
 const APP_JS_PATH = path.join(__dirname, "..", "app.js");
@@ -35,7 +36,7 @@ const APP_JS_PATH = path.join(__dirname, "..", "app.js");
 // only touches document.documentElement / getComputedStyle at module scope,
 // which we stub. This avoids needing a full DOM to exercise pure logic.
 function loadMigrateLegacyOwnerMap() {
-  const src = fs.readFileSync(APP_JS_PATH, "utf8");
+  const src = readAppSource();
   const marker = "function loadState";
   const cutoff = src.indexOf(marker);
   assert.ok(cutoff > 0, `expected to find "${marker}" in app.js - has the file structure changed?`);

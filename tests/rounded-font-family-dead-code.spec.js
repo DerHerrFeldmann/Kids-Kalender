@@ -11,6 +11,7 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
+const { appFiles } = require("./support/app-source");
 
 test.use({ serviceWorkers: "block" });
 
@@ -51,7 +52,7 @@ test("controls inherit the font from a generic rule, not one selector at a time"
 });
 
 test("no rounded face is left anywhere", () => {
-  for (const file of ["styles.css", "app.js", "index.html"]) {
+  for (const file of ["styles.css", ...appFiles(), "index.html"]) {
     const src = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
     expect(src, file).not.toMatch(/ui-rounded|SF Pro Rounded/i);
   }

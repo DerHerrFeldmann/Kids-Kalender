@@ -1,4 +1,4 @@
-const CACHE_NAME = "kk-cache-v22";
+const CACHE_NAME = "kk-cache-v23";
 const ASSETS = [
   "./",
   "./index.html",
@@ -19,7 +19,18 @@ const ASSETS = [
   "./locales/hi.js",
   "./locales/ar.js",
   "./sync.js",
-  "./app.js",
+  "./app-model.js",
+  "./app-storage.js",
+  "./app-editing.js",
+  "./app-grid.js",
+  "./app-dialogs.js",
+  "./app-notes.js",
+  "./app-share.js",
+  "./app-sync.js",
+  "./app-push.js",
+  "./app-settings.js",
+  "./app-gestures.js",
+  "./app-init.js",
   "./manifest.json",
   "./icons/icon-180.png",
   "./icons/icon-192.png",

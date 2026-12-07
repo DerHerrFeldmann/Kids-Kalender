@@ -24,10 +24,10 @@
   --p1-color: #a3cf8f;
   --p2-color: #f7dd86;
   --outside-opacity: 0.7;
-  /* Fallbacks for the very first paint before app.js's applyInkVars() runs;
+  /* Fallbacks for the very first paint before app-model.js's applyInkVars() runs;
      match the defaults above (both light pastels), and are immediately
      overwritten (and kept in sync with whatever the color wells pick) by
-     app.js — see inkFor()/applyInkVars(). */
+     app-model.js — see inkFor()/applyInkVars(). */
   --p1-ink: #1c1c1e;
   --p1-ink-on: #ffffff;
   --p2-ink: #1c1c1e;
@@ -294,7 +294,7 @@ html {
 
 /* No `transform` here (unlike .icon-btn/.brush-btn above): a day-cell press
    can be the start of a paint drag, and elementFromPoint()-based hit-testing
-   in app.js relies on cells staying exactly where they're laid out. */
+   in app-gestures.js relies on cells staying exactly where they're laid out. */
 .day-cell:active {
   filter: brightness(0.94);
 }
@@ -334,7 +334,7 @@ html {
   outline-color: var(--cell-first-ink, var(--p2-ink));
 }
 
-/* Focus handed back after a sheet closed by a tap (app.js,
+/* Focus handed back after a sheet closed by a tap (app-dialogs.js,
    focusQuietlyAfterPointer()): WebKit would ring it although nobody used a
    keyboard. The class goes with the next key press. !important: it must beat
    every control's own :focus-visible ring, whatever its specificity. */
@@ -504,7 +504,7 @@ body.read-only .title-subtitle {
    so their ink/dot can't follow one hardcoded constant: it also must not
    follow the global --ink, which flips with the color scheme independently
    of the (unrelated) fill color. Each owner's ink (--p1-ink/--p2-ink) is
-   picked in app.js (inkFor()) to whichever of near-black/near-white
+   picked in app-model.js (inkFor()) to whichever of near-black/near-white
    contrasts best against that owner's actual chosen fill. .both cells split
    diagonally: .num sits over the overlay triangle (--cell-second-ink),
    .note-dot over the base fill (--cell-first-ink) — see applyOwnerVisual(). */
@@ -536,7 +536,7 @@ body.read-only .title-subtitle {
 }
 
 /* Opt-in non-color cue for who owns a day (WCAG 1.4.1, body.a11y-aids only —
-   app.js renders it only then): the owner's initial(s), bottom-left,
+   app-grid.js renders it only then): the owner's initial(s), bottom-left,
    opposite the note-dot. */
 .owner-mark {
   position: absolute;
@@ -1423,7 +1423,7 @@ dialog::backdrop {
    has left after the nav bar and the delete row (at least ~40% of it). A
    viewer gets the text itself in a short sheet (.sheet-fit). */
 .note-sheet {
-  /* Follows the visual viewport (app.js, trackNoteViewport()): with the
+  /* Follows the visual viewport (app-notes.js, trackNoteViewport()): with the
      keyboard up the sheet ends at the keyboard's top and is no taller than
      the visible area minus a top gap; otherwise --vvh is the window and
      92dvh wins as for every sheet. */
@@ -1599,7 +1599,7 @@ body.a11y-aids .day-cell {
   border-width: 1px;
 }
 
-/* "Bewegung reduzieren": the month slide is skipped in app.js
+/* "Bewegung reduzieren": the month slide is skipped in app-gestures.js
    (prefersReducedMotion()); this drops the press-scale as well. */
 @media (prefers-reduced-motion: reduce) {
   .icon-btn:active {

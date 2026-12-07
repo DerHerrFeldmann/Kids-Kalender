@@ -8,6 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("@playwright/test");
+const { appFiles, readAppSource } = require("./support/app-source");
 
 const ROOT = path.join(__dirname, "..");
 const PLURAL_RE = /_(zero|one|two|few|many|other)$/;
@@ -67,7 +68,7 @@ test("every dictionary has exactly the keys, placeholders and plural forms of En
 test("every key the app uses exists in English, and every English key is used", () => {
   const { dict } = require(path.join(ROOT, "locales", "en.js"));
   const bases = new Set(Object.keys(dict).map((k) => k.replace(PLURAL_RE, "")));
-  const app = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+  const app = readAppSource();
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const used = new Set([
     ...[...app.matchAll(/"((?:app|defaults|nav|aria|owner|tip|handover|stats|settings|note|share|notice|dialog|privacy)\.[A-Za-z0-9.]+)"/g)].map((m) => m[1]),
@@ -77,7 +78,7 @@ test("every key the app uses exists in English, and every English key is used", 
   expect([...bases].filter((k) => !used.has(k)), "in en but never used").toEqual([]);
 });
 
-test("every dictionary is loaded by index.html (after i18n.js, before app.js) and precached by sw.js", () => {
+test("every dictionary is loaded by index.html (after i18n.js, before the app files) and precached by sw.js", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
@@ -85,7 +86,7 @@ test("every dictionary is loaded by index.html (after i18n.js, before app.js) an
   for (const { file } of loadLocales()) {
     const src = `locales/${file}`;
     expect(scripts.indexOf(src), `${src} in index.html`).toBeGreaterThan(scripts.indexOf("i18n.js"));
-    expect(scripts.indexOf(src), `${src} before app.js`).toBeLessThan(scripts.indexOf("app.js"));
+    expect(scripts.indexOf(src), `${src} before the app files`).toBeLessThan(scripts.indexOf(appFiles()[0]));
     expect(sw, `${src} in sw.js ASSETS`).toContain(`"./${src}"`);
   }
 });
