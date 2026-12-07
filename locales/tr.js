@@ -200,6 +200,23 @@
     "privacy.expire_one": "{count} gün kullanılmazsa otomatik olarak silinir.",
     "privacy.expire_other": "{count} gün kullanılmazsa otomatik olarak silinir.",
     "privacy.deleteNow": "Hemen silmek için: Bir ebeveyn Ayarlar → Paylaşılan takvimi sil’e dokunur.",
+
+    "connect.row": "Davet bağlantısıyla bağlan…",
+    "connect.title": "Bağlantıyla bağlan",
+    "connect.submit": "Bağlan",
+    "connect.fieldLabel": "Davet bağlantısı",
+    "connect.paste": "Yapıştır",
+    "connect.help": "Bağlantıyı diğer ebeveynden ya da Safari’den alırsınız: Ayarlar → Ebeveyn bağlantısını kopyala.",
+    "connect.errorEmpty": "Önce bağlantıyı yapıştırın.",
+    "connect.errorInvalid": "Bu geçerli bir davet bağlantısı değil. Bağlantının tamamını yeniden kopyalayın.",
+    "connect.offlineText": "Çevrimiçi olduğunuzda “Bağlan” düğmesine yeniden dokunun.",
+    "connect.done": "Paylaşılan takvime bağlanıldı.",
+    "connect.copyParent": "Ebeveyn bağlantısını kopyala",
+    "connect.copyChild": "Çocuk bağlantısını kopyala",
+    "connect.hintTitle": "Zaten paylaşılan bir takviminiz var mı?",
+    "connect.hintText": "Bu uygulamayı bağlantınızla bağlayın: Ayarlar → Davet bağlantısıyla bağlan.",
+    "connect.hintButton": "Bağlantıyla bağlan",
+    "connect.storageHint": "Ana ekrandaki uygulamanın kendi depolama alanı vardır – onu orada bağlantınızla bağlayın.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

@@ -194,6 +194,23 @@
     "privacy.deleteHeader": "Menghapus",
     "privacy.expire_other": "Dihapus otomatis setelah {count} hari tidak digunakan.",
     "privacy.deleteNow": "Hapus sekarang: orang tua mengetuk Pengaturan → Hapus kalender bersama.",
+
+    "connect.row": "Hubungkan dengan tautan undangan…",
+    "connect.title": "Hubungkan dengan tautan",
+    "connect.submit": "Hubungkan",
+    "connect.fieldLabel": "Tautan undangan",
+    "connect.paste": "Tempel",
+    "connect.help": "Anda mendapat tautan dari orang tua lainnya, atau dari Safari: Pengaturan → Salin tautan orang tua.",
+    "connect.errorEmpty": "Tempel tautannya terlebih dahulu.",
+    "connect.errorInvalid": "Ini bukan tautan undangan yang valid. Salin lagi seluruh tautannya.",
+    "connect.offlineText": "Ketuk “Hubungkan” lagi setelah Anda online.",
+    "connect.done": "Terhubung ke kalender bersama.",
+    "connect.copyParent": "Salin tautan orang tua",
+    "connect.copyChild": "Salin tautan anak",
+    "connect.hintTitle": "Sudah punya kalender bersama?",
+    "connect.hintText": "Hubungkan app ini dengan tautan Anda: Pengaturan → Hubungkan dengan tautan undangan.",
+    "connect.hintButton": "Hubungkan dengan tautan",
+    "connect.storageHint": "App di Layar Utama punya penyimpanan sendiri – hubungkan di sana dengan tautan Anda.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

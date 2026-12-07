@@ -201,6 +201,23 @@
     "privacy.expire_one": "Deleted automatically after {count} day without use.",
     "privacy.expire_other": "Deleted automatically after {count} days without use.",
     "privacy.deleteNow": "Delete now: a parent taps Settings → Delete shared calendar.",
+
+    "connect.row": "Connect with invite link…",
+    "connect.title": "Connect with link",
+    "connect.submit": "Connect",
+    "connect.fieldLabel": "Invite link",
+    "connect.paste": "Paste",
+    "connect.help": "You get the link from the other parent, or from Safari: Settings → Copy parents’ link.",
+    "connect.errorEmpty": "Paste the link first.",
+    "connect.errorInvalid": "That’s not a valid invite link. Copy the whole link again.",
+    "connect.offlineText": "Tap “Connect” again once you’re online.",
+    "connect.done": "Connected to the shared calendar.",
+    "connect.copyParent": "Copy parents’ link",
+    "connect.copyChild": "Copy children’s link",
+    "connect.hintTitle": "Already have a shared calendar?",
+    "connect.hintText": "Connect this app with your link: Settings → Connect with invite link.",
+    "connect.hintButton": "Connect with link",
+    "connect.storageHint": "The app on your Home Screen has its own storage – connect it there with your link.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

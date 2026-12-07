@@ -206,6 +206,23 @@
     "privacy.expire_many": "Eliminato automaticamente dopo {count} di giorni di inutilizzo.",
     "privacy.expire_other": "Eliminato automaticamente dopo {count} giorni di inutilizzo.",
     "privacy.deleteNow": "Eliminare subito: un genitore tocca Impostazioni → Elimina calendario condiviso.",
+
+    "connect.row": "Connetti con link di invito…",
+    "connect.title": "Connetti con link",
+    "connect.submit": "Connetti",
+    "connect.fieldLabel": "Link di invito",
+    "connect.paste": "Incolla",
+    "connect.help": "Il link te lo manda l’altro genitore, oppure lo copi da Safari: Impostazioni → Copia link per i genitori.",
+    "connect.errorEmpty": "Prima incolla il link.",
+    "connect.errorInvalid": "Questo non è un link di invito valido. Copia di nuovo il link completo.",
+    "connect.offlineText": "Tocca di nuovo «Connetti» quando sei online.",
+    "connect.done": "Connesso al calendario condiviso.",
+    "connect.copyParent": "Copia link per i genitori",
+    "connect.copyChild": "Copia link per i figli",
+    "connect.hintTitle": "Hai già un calendario condiviso?",
+    "connect.hintText": "Collega questa app con il tuo link: Impostazioni → Connetti con link di invito.",
+    "connect.hintButton": "Connetti con link",
+    "connect.storageHint": "L’app nella schermata Home ha una memoria propria: collegala lì con il tuo link.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

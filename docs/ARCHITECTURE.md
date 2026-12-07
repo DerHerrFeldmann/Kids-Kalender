@@ -68,6 +68,11 @@ Authentifizierung: `Authorization: Bearer <Schluessel>`; der Server hasht und su
 - Schreibschluessel = Eltern, Leseschluessel = Kinder-Link (nur lesen, `403 read_only` bei Schreibversuchen).
 - Eltern-Link: `<App-URL>#k=<Schreibschluessel>&r=<Leseschluessel>`; Kinder-Link: `#k=<Leseschluessel>` (ohne `r`). Das Fragment wird nie an einen Server gesendet und nach dem Oeffnen aus der URL entfernt.
 - `KKSync.parseLinkHash` akzeptiert nur wohlgeformte Schluessel (43 Zeichen `[A-Za-z0-9_-]`).
+- Verbinden von Hand (`app-connect.js`): Die Home-Bildschirm-App hat einen eigenen Speicher (siehe RUNBOOK) und ein angetippter Link oeffnet Safari, nicht die App. Daher gibt es in den Einstellungen (nur unverbunden, oder wenn der Schluessel abgelehnt wurde) "Mit Einladungslink verbinden…": ein Sheet mit Textfeld, "Einfuegen" (`navigator.clipboard.readText()`, bei Ablehnung nur Fokus ins Feld) und Inline-Fehler (`role="alert"`).
+- `KKSync.parseLinkInput` normalisiert die Eingabe (Leerraum/Zeilenumbrueche entfernen, einmal URL-dekodieren, umgebende Anfuehrungszeichen/Klammern und ein Satzzeichen am Ende abschneiden) und nimmt dann: einen nackten Schluessel (Rolle bestimmt der Server, `readKey` = null), `#k=…` irgendwo in der Eingabe oder `k=…` am Anfang; der strenge Teil laeuft ueber `parseLinkHash`. Alles andere ergibt `null`. Property-Tests: `tests/properties/connect-parse.spec.js`.
+- "Verbinden" nutzt denselben Ablauf wie ein geoeffneter Link (`joinSyncLink` in `app-sync.js`: Rueckfrage bei lokalen Eintraegen, Fehler als Alert, nie mit Schluessel). Offline bleibt das Sheet samt Text offen; beim Schliessen wird das Feld geleert. Der Schluessel landet nie in der Adresszeile, in Meldungen oder Logs.
+- "Eltern-Link kopieren" / "Kinder-Link kopieren" stehen unter den Einladen-Zeilen (Zwischenablage, leiser Hinweis; schlaegt das fehl, wird der Link zum Kopieren angezeigt).
+- Erststart-Hinweis: laeuft die App als Home-Bildschirm-App (`display-mode: standalone` oder `navigator.standalone`) und ist sie nicht verbunden, zeigt eine Tip-Card ueber der Zusammenfassung "Schon einen gemeinsamen Kalender?" mit Knopf zum Sheet. Geraetelokal ausgeblendet ueber `kk.connectHint.dismissed` (nach Schliessen oder sobald verbunden; nie synchronisiert oder gesichert). Solange sie sichtbar ist, wartet der Notiz-Hinweis.
 
 ## Push-Pipeline
 
@@ -91,7 +96,7 @@ Authentifizierung: `Authorization: Bearer <Schluessel>`; der Server hasht und su
 
 ## Client-Skriptreihenfolge
 
-`i18n.js`, `locales/en.js` (+ aktive Sprache), `sync.js`, `app-model.js`, `app-storage.js`, `app-editing.js`, `app-grid.js`, `app-dialogs.js`, `app-notes.js`, `app-share.js`, `app-sync.js`, `app-push.js`, `app-settings.js`, `app-gestures.js`, `app-init.js`.
+`i18n.js`, `locales/en.js` (+ aktive Sprache), `sync.js`, `app-model.js`, `app-storage.js`, `app-editing.js`, `app-grid.js`, `app-dialogs.js`, `app-notes.js`, `app-share.js`, `app-sync.js`, `app-push.js`, `app-settings.js`, `app-connect.js`, `app-gestures.js`, `app-init.js`.
 
 Einfache Skripte ohne Module, globale Funktionen; `app-init.js` muss zuletzt geladen werden (ruft `init()`). `sync.js` ist als Namespace `KKSync` gekapselt und auch per `require()` in Node ladbar.
 

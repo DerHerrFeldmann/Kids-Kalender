@@ -201,6 +201,23 @@
     "privacy.expire_one": "{count} दिन इस्तेमाल न होने पर अपने-आप डिलीट।",
     "privacy.expire_other": "{count} दिन इस्तेमाल न होने पर अपने-आप डिलीट।",
     "privacy.deleteNow": "अभी डिलीट करें: कोई अभिभावक सेटिंग्ज़ → साझा कैलेंडर डिलीट करें पर टैप करे।",
+
+    "connect.row": "आमंत्रण लिंक से जोड़ें…",
+    "connect.title": "लिंक से जोड़ें",
+    "connect.submit": "जोड़ें",
+    "connect.fieldLabel": "आमंत्रण लिंक",
+    "connect.paste": "पेस्ट करें",
+    "connect.help": "लिंक आपको दूसरे अभिभावक से मिलेगा, या Safari से: सेटिंग्ज़ → अभिभावकों का लिंक कॉपी करें।",
+    "connect.errorEmpty": "पहले लिंक पेस्ट करें।",
+    "connect.errorInvalid": "यह मान्य आमंत्रण लिंक नहीं है। पूरा लिंक फिर से कॉपी करें।",
+    "connect.offlineText": "ऑनलाइन होने पर “जोड़ें” पर फिर से टैप करें।",
+    "connect.done": "साझा कैलेंडर से जुड़ गया।",
+    "connect.copyParent": "अभिभावकों का लिंक कॉपी करें",
+    "connect.copyChild": "बच्चों का लिंक कॉपी करें",
+    "connect.hintTitle": "पहले से कोई साझा कैलेंडर है?",
+    "connect.hintText": "इस ऐप को अपने लिंक से जोड़ें: सेटिंग्ज़ → आमंत्रण लिंक से जोड़ें।",
+    "connect.hintButton": "लिंक से जोड़ें",
+    "connect.storageHint": "होम स्क्रीन वाले ऐप का अपना अलग स्टोरेज होता है – उसे वहाँ अपने लिंक से जोड़ें।",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

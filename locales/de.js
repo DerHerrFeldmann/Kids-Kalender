@@ -200,6 +200,23 @@
     "privacy.expire_one": "Nach {count} Tag ohne Nutzung automatisch gelöscht.",
     "privacy.expire_other": "Nach {count} Tagen ohne Nutzung automatisch gelöscht.",
     "privacy.deleteNow": "Sofort löschen: Ein Elternteil tippt auf Einstellungen → Gemeinsamen Kalender löschen.",
+
+    "connect.row": "Mit Einladungslink verbinden…",
+    "connect.title": "Mit Link verbinden",
+    "connect.submit": "Verbinden",
+    "connect.fieldLabel": "Einladungslink",
+    "connect.paste": "Einfügen",
+    "connect.help": "Den Link bekommst du vom anderen Elternteil oder aus Safari: Einstellungen → Eltern-Link kopieren.",
+    "connect.errorEmpty": "Füge zuerst den Link ein.",
+    "connect.errorInvalid": "Das ist kein gültiger Einladungslink. Kopiere den ganzen Link noch einmal.",
+    "connect.offlineText": "Tippe noch mal auf „Verbinden“, sobald du online bist.",
+    "connect.done": "Mit dem gemeinsamen Kalender verbunden.",
+    "connect.copyParent": "Eltern-Link kopieren",
+    "connect.copyChild": "Kinder-Link kopieren",
+    "connect.hintTitle": "Schon einen gemeinsamen Kalender?",
+    "connect.hintText": "Verbinde diese App mit deinem Link: Einstellungen → Mit Einladungslink verbinden.",
+    "connect.hintButton": "Mit Link verbinden",
+    "connect.storageHint": "Die App vom Home-Bildschirm hat einen eigenen Speicher – verbinde sie dort mit deinem Link.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

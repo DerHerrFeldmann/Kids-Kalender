@@ -277,7 +277,7 @@ for (const d of DIALOGS) {
 test("sheets over Settings: Escape closes only the top one; focus goes back row by row, then to the gear", async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await page.click("#settingsBtn");
-  for (const [row, id] of [["#languageBtn", "languageDialog"], ["#privacyBtn", "privacyDialog"]]) {
+  for (const [row, id] of [["#languageBtn", "languageDialog"], ["#privacyBtn", "privacyDialog"], ["#connectLinkBtn", "connectDialog"]]) {
     await page.click(row);
     await expect(page.locator(`#${id}`)).toHaveJSProperty("open", true);
     expect(await page.evaluate((id) => document.getElementById(id).contains(document.activeElement), id)).toBe(true);

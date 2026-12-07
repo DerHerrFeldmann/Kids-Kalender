@@ -14,6 +14,8 @@
      iOS systemBlue (#007AFF) is only ~3.7:1 on --bg, so light mode uses a
      darker blue that clears 4.5:1; dark mode is systemBlue dark as is. */
   --tint: #0066cc;
+  /* Behind tinted text (the tip's capsule button): 4.8:1 with --tint. */
+  --tint-fill: #e5effa;
   /* Segmented control thumb; its edge keeps >= 3:1 against the --chip-bg
      track so the selected segment is visible beyond hue (WCAG 1.4.11). */
   --segment-thumb: #ffffff;
@@ -74,6 +76,7 @@
     --input-border: #7c7c80;
     --chip-bg: #2c2c2e;
     --tint: #0a84ff;
+    --tint-fill: #0b1a2b;
     --segment-thumb: #5a5a5e;
     --segment-edge: #8e8e93;
     --chevron: #6e6e73;
@@ -312,6 +315,42 @@ html {
   width: 15px;
   height: 15px;
   stroke-width: 2.5;
+}
+
+/* The installed app's connect tip (app-connect.js) goes first; the notes tip
+   waits until it is dismissed or the app is connected: one tip at a time. */
+#connectHint:not([hidden]) ~ #notesHint {
+  display: none;
+}
+
+/* The tip's action: a tinted capsule (iOS "bordered" button), text in the
+   tint on a pale wash of it (>= 4.5:1 in both schemes). */
+.tip-action {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: 22px;
+  background: var(--tint-fill);
+  color: var(--tint);
+  font-family: inherit;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tip-action:active {
+  opacity: 0.7;
+}
+
+.tip-action:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .icon-btn:active {
@@ -1498,6 +1537,10 @@ dialog::backdrop {
 
 .sheet .note-row {
   flex: 1 0 auto;
+}
+
+.sheet .note-row,
+.sheet .connect-row {
   align-items: stretch;
   padding: 0;
 }
@@ -1506,7 +1549,8 @@ dialog::backdrop {
   display: none;
 }
 
-.sheet .note-row textarea {
+.sheet .note-row textarea,
+.sheet .connect-row textarea {
   flex: 1;
   display: block;
   width: 100%;
@@ -1527,11 +1571,13 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
-.sheet .note-row textarea::placeholder {
+.sheet .note-row textarea::placeholder,
+.sheet .connect-row textarea::placeholder {
   color: var(--muted);
 }
 
-.sheet .note-row textarea:focus-visible {
+.sheet .note-row textarea:focus-visible,
+.sheet .connect-row textarea:focus-visible {
   outline-offset: -2px;
 }
 
@@ -1573,6 +1619,32 @@ dialog::backdrop {
   margin: 0;
   padding-block: 11px;
   overflow-wrap: break-word;
+}
+
+/* Mit Einladungslink verbinden: a compact multi-line field (a link wraps)
+   that stays left-to-right in every language, "Einfügen" under it.
+   (The rest of its look is shared with the note field, see above.) */
+.sheet .connect-row textarea {
+  min-height: 0;
+  direction: ltr;
+  text-align: left;
+  word-break: break-all;
+}
+
+/* A live region: in the tree even while empty (only collapsed then). */
+.group-footer.connect-error {
+  font-size: var(--font-xs);
+  line-height: 1.35;
+  color: var(--danger);
+}
+
+.group-footer.connect-error:empty {
+  display: block;
+  margin: 0;
+}
+
+.connect-error + .group-footer {
+  margin-top: var(--space-2);
 }
 
 /* --- Right-to-left (Arabic) ------------------------------------------------

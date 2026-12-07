@@ -195,6 +195,23 @@
     "privacy.deleteHeader": "削除",
     "privacy.expire_other": "{count}日間使われないと自動的に削除。",
     "privacy.deleteNow": "今すぐ削除：親が 設定 → 共有カレンダーを削除 をタップ。",
+
+    "connect.row": "招待リンクで接続…",
+    "connect.title": "リンクで接続",
+    "connect.submit": "接続",
+    "connect.fieldLabel": "招待リンク",
+    "connect.paste": "ペースト",
+    "connect.help": "リンクはもう一方の親から受け取るか、Safariでコピーできます：設定 → 親用リンクをコピー",
+    "connect.errorEmpty": "まずリンクをペーストしてください。",
+    "connect.errorInvalid": "有効な招待リンクではありません。リンク全体をもう一度コピーしてください。",
+    "connect.offlineText": "オンラインになったら、もう一度「接続」をタップしてください。",
+    "connect.done": "共有カレンダーに接続しました。",
+    "connect.copyParent": "親用リンクをコピー",
+    "connect.copyChild": "子ども用リンクをコピー",
+    "connect.hintTitle": "共有カレンダーをお持ちですか？",
+    "connect.hintText": "このアプリをリンクで接続できます：設定 → 招待リンクで接続",
+    "connect.hintButton": "リンクで接続",
+    "connect.storageHint": "ホーム画面のアプリには専用のストレージがあります。そちらでリンクを使って接続してください。",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

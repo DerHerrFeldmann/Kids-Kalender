@@ -166,7 +166,7 @@ test("parent without an online calendar: groups and rows", { tag: "@ios" }, asyn
   await openSheet(page);
   expect(await structure(page)).toEqual([
     { header: "Personen", rows: ["", ""] },
-    { header: "Gemeinsamer Kalender", rows: ["Gemeinsamen Kalender einrichten"] },
+    { header: "Gemeinsamer Kalender", rows: ["Gemeinsamen Kalender einrichten", "Mit Einladungslink verbinden…"] },
     { header: "Erinnerung", rows: ["Erinnerung vor dem Wechsel"] },
     // Sprache (tests/i18n.spec.js): a header-less row with the current language.
     // Datenschutz: a nav row under it that opens the privacy sheet.
@@ -241,7 +241,7 @@ test("parent with an online calendar: role, sync status, invites, Kinder-Link an
   const cal = s[1].rows;
   expect(cal[0]).toBe("Rolle Elternteil");
   expect(cal[1]).toMatch(/^Synchronisiert \d\d:\d\d$/);
-  expect(cal.slice(2)).toEqual(["Elternteil einladen", "Kind einladen (nur ansehen)"]);
+  expect(cal.slice(2)).toEqual(["Elternteil einladen", "Eltern-Link kopieren", "Kind einladen (nur ansehen)", "Kinder-Link kopieren"]);
   expect(s[6].rows).toEqual(["Kinder-Link zurücksetzen…", "Eltern-Link zurücksetzen…"]);
   expect(s[7].rows).toEqual(["Gemeinsamen Kalender löschen…", "Auf diesem iPhone trennen"]);
   await expect(page.locator("#syncHint")).toHaveText(

@@ -9,7 +9,7 @@ function initNotesHint() {
   hint.hidden = localStorage.getItem(NOTES_HINT_DISMISSED_STORAGE_KEY) === "1";
   document.getElementById("notesHintDismiss").addEventListener("click", () => {
     // Hiding the focused button would drop focus to <body>.
-    document.getElementById(state.activeBrush === "p1" ? "p1Brush" : "p2Brush").focus();
+    focusActiveBrush();
     hint.hidden = true;
     localStorage.setItem(NOTES_HINT_DISMISSED_STORAGE_KEY, "1");
   });
@@ -39,6 +39,7 @@ function init() {
     handleIncomingShare();
   });
   initNotesHint();
+  initConnect();
   initSwipeNavigation();
   initPaintDragTracking();
   window.addEventListener("resize", fitMonthTitle);
@@ -74,7 +75,7 @@ function init() {
     // Selection follows focus (roving tabindex, WAI-ARIA radiogroup pattern);
     // with two radios, previous/first is p1 and next/last is p2.
     setActiveBrush(target);
-    document.getElementById(state.activeBrush === "p1" ? "p1Brush" : "p2Brush").focus();
+    focusActiveBrush();
   });
 
   document.getElementById("settingsBtn").addEventListener("click", openSettings);

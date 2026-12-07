@@ -19,6 +19,7 @@ Weiterfuehrend: [Architektur](docs/ARCHITECTURE.md) | [Betrieb (Runbook)](docs/R
 - Tage per Tippen oder Wischen/Ziehen den Eltern zuweisen (auch "beide", mit Reihenfolge), Notizen je Tag, Rueckgaengig.
 - Monatsansicht mit naechster Uebergabe und Statistik; Monat als Bild oder Link teilen.
 - Optional: gemeinsamer Online-Kalender mit zwei Eltern-Geraeten und Kinder-Link (nur lesen).
+- Verbinden per eingefuegtem Einladungslink (Einstellungen → Mit Einladungslink verbinden), z. B. fuer die Home-Bildschirm-App mit eigenem Speicher; Links lassen sich dafuer auch direkt kopieren.
 - Erinnerungen per Push vor Uebergaben (2x taeglich, 00:00 und 12:00 Berlin).
 - Backup/Wiederherstellen als JSON-Datei.
 - 14 Sprachen (en, de, es, fr, it, pt, ru, tr, id, ko, ja, zh-Hans, hi, ar), Hell/Dunkel, offlinefaehig, optionale Barrierefreiheit-Hilfen.
@@ -44,7 +45,7 @@ Details: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `sw.js` | Service Worker (Netzwerk zuerst, Cache `kk-cache-vN` als Offline-Fallback) |
 | `i18n.js`, `locales/*.js` | Sprachlogik und ein Woerterbuch je Sprache |
 | `sync.js` | Sync-Engine (Schluessel, Push/Pull, Konflikte, Schluesselrotation) |
-| `app-*.js` (12 Dateien) | App-Logik: model, storage, editing, grid, dialogs, notes, share, sync, push, settings, gestures, init |
+| `app-*.js` (13 Dateien) | App-Logik: model, storage, editing, grid, dialogs, notes, share, sync, push, settings, connect, gestures, init |
 | `icons/` | App-Icons (SVG-Quellen und PNGs) |
 | `scripts/e2e-api.sh` | startet den echten Worker mit frischer lokaler D1 fuer die E2E-Tests |
 | `scripts/render-icons.sh` | rendert die PNG-Icons aus den SVGs (braucht rsvg-convert, ImageMagick) |

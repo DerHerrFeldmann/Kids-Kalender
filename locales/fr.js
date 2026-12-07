@@ -207,6 +207,23 @@
     "privacy.expire_many": "Supprimé automatiquement après {count} de jours sans utilisation.",
     "privacy.expire_other": "Supprimé automatiquement après {count} jours sans utilisation.",
     "privacy.deleteNow": "Supprimer maintenant : un parent touche Réglages → Supprimer le calendrier partagé.",
+
+    "connect.row": "Se connecter avec un lien d’invitation…",
+    "connect.title": "Connexion par lien",
+    "connect.submit": "Connecter",
+    "connect.fieldLabel": "Lien d’invitation",
+    "connect.paste": "Coller",
+    "connect.help": "Vous obtenez le lien auprès de l’autre parent, ou dans Safari : Réglages → Copier le lien parents.",
+    "connect.errorEmpty": "Collez d’abord le lien.",
+    "connect.errorInvalid": "Ce n’est pas un lien d’invitation valide. Copiez à nouveau le lien en entier.",
+    "connect.offlineText": "Touchez à nouveau « Connecter » une fois la connexion rétablie.",
+    "connect.done": "Connecté au calendrier partagé.",
+    "connect.copyParent": "Copier le lien parents",
+    "connect.copyChild": "Copier le lien enfants",
+    "connect.hintTitle": "Vous avez déjà un calendrier partagé ?",
+    "connect.hintText": "Connectez cette app avec votre lien : Réglages → Se connecter avec un lien d’invitation.",
+    "connect.hintButton": "Se connecter avec le lien",
+    "connect.storageHint": "L’app de l’écran d’accueil a son propre stockage : connectez-la avec votre lien.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

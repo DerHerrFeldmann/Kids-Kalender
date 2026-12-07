@@ -116,6 +116,11 @@ function setActiveBrush(brush) {
   updateBrushActiveStyles();
 }
 
+/** Somewhere safe for focus when the focused control goes away (a dismissed tip). */
+function focusActiveBrush() {
+  document.getElementById(state.activeBrush === "p1" ? "p1Brush" : "p2Brush").focus();
+}
+
 function updateBrushActiveStyles() {
   for (const brush of ["p1", "p2"]) {
     const btn = document.getElementById(brush === "p1" ? "p1Brush" : "p2Brush");

@@ -2,8 +2,9 @@
 //
 // Per language and color scheme two tests walk the app the way a person
 // would: a local device (main screen, select mode, Settings, the language
-// picker, Privacy, a note, the share action sheet and every kind of alert,
-// then prefers-contrast: more and the in-app "accessibility aids"), and a
+// picker, Privacy, the connect sheet, the installed app's connect tip, a
+// note, the share action sheet and every kind of alert, then
+// prefers-contrast: more and the in-app "accessibility aids"), and a
 // shared calendar (the online parent's Settings, a kid's read-only device:
 // main screen, a note, Settings). On each screen they:
 //   1. run axe-core with the WCAG 2.0/2.1/2.2 A+AA tags plus best-practice
@@ -290,6 +291,29 @@ for (const lang of LANGUAGES) {
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
         await expect(page.locator("dialog[open]")).toHaveCount(0);
+      });
+
+      await test.step("connect sheet (empty, then with the inline error)", async () => {
+        await openSettings(page);
+        await page.click("#connectLinkBtn");
+        await page.waitForSelector("#connectDialog[open]");
+        await check(page, "connect-sheet");
+        await page.fill("#connectInput", "https://example.org/#foo=bar");
+        await page.click("#connectSubmitBtn");
+        await expect(page.locator("#connectError")).not.toBeEmpty();
+        await check(page, "connect-sheet/error", { targets: false });
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await expect(page.locator("dialog[open]")).toHaveCount(0);
+      });
+
+      await test.step("connect tip (installed app, not connected)", async () => {
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+          updateSyncUi();
+        });
+        await expect(page.locator("#connectHint")).toBeVisible();
+        await check(page, "main/connect-tip");
       });
 
       await test.step("note sheet (parent, with note)", async () => {

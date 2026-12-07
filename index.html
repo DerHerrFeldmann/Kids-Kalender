@@ -56,6 +56,19 @@
         </div>
       </div>
 
+      <!-- Only in the installed app while it isn't connected (app-connect.js);
+           while it shows, the notes tip after it waits (styles.css). -->
+      <div id="connectHint" class="tip-card" hidden>
+        <div class="tip-body">
+          <p class="tip-title" data-i18n="connect.hintTitle">Already have a shared calendar?</p>
+          <p class="tip-text" data-i18n="connect.hintText">Connect this app with your link: Settings → Connect with invite link.</p>
+          <button type="button" id="connectHintBtn" class="tip-action" aria-haspopup="dialog" data-i18n="connect.hintButton">Connect with link</button>
+        </div>
+        <button type="button" id="connectHintDismiss" class="notes-hint-dismiss" aria-label="Dismiss tip" data-i18n-aria-label="aria.dismissTip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
+        </button>
+      </div>
+
       <div id="notesHint" class="tip-card" hidden>
         <div class="tip-body">
           <p class="tip-title" data-i18n="tip.title">Assign days</p>
@@ -141,15 +154,19 @@
           <div class="group-card">
             <div id="syncCreateActions">
               <button type="button" class="row row-btn" id="syncCreateBtn" data-i18n="settings.createShared">Set up shared calendar</button>
+              <button type="button" class="row row-btn" id="connectLinkBtn" aria-haspopup="dialog" data-i18n="connect.row">Connect with invite link…</button>
             </div>
             <div class="row" id="syncAccess" hidden><span class="row-label" data-i18n="settings.role">Role</span> <span class="row-value"></span></div>
             <div class="row" id="syncStatus" role="status" aria-live="polite"></div>
             <div id="syncParentActions" hidden>
               <button type="button" class="row row-btn" id="shareParentLinkBtn"><span data-i18n="settings.inviteParent">Invite parent</span><svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5V3.5"/><path d="M8.5 7 12 3.5 15.5 7"/><path d="M9 9.5H7.5a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-7.5a2 2 0 0 0-2-2H15"/></svg></button>
+              <button type="button" class="row row-btn" id="copyParentLinkBtn"><span data-i18n="connect.copyParent">Copy parents’ link</span><svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="12" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg></button>
               <button type="button" class="row row-btn" id="shareKidsLinkBtn"><span data-i18n="settings.inviteChild">Invite child (view only)</span><svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5V3.5"/><path d="M8.5 7 12 3.5 15.5 7"/><path d="M9 9.5H7.5a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-7.5a2 2 0 0 0-2-2H15"/></svg></button>
+              <button type="button" class="row row-btn" id="copyKidsLinkBtn"><span data-i18n="connect.copyChild">Copy children’s link</span><svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="12" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg></button>
             </div>
           </div>
           <p class="group-footer settings-hint" id="syncHint"></p>
+          <p class="group-footer settings-hint" id="connectStorageHint" data-i18n="connect.storageHint" hidden>The app on your Home Screen has its own storage – connect it there with your link.</p>
         </section>
 
         <section class="group" aria-labelledby="reminderHeader">
@@ -274,6 +291,33 @@
     </form>
   </dialog>
 
+  <!-- Mit Einladungslink verbinden: a sheet over Settings (or from the tip).
+       The field takes a whole link, its #k=… part or a bare key
+       (KKSync.parseLinkInput); "Verbinden" joins like an opened link.
+       app-connect.js; the field is emptied whenever the sheet closes. -->
+  <dialog id="connectDialog" class="sheet" aria-labelledby="connectDialogTitle" tabindex="-1">
+    <form method="dialog" class="settings-form">
+      <div class="sheet-nav">
+        <button type="submit" value="cancel" id="connectCancelBtn" class="nav-btn nav-btn-start" data-i18n="dialog.cancel">Cancel</button>
+        <h2 id="connectDialogTitle" data-i18n="connect.title">Connect with link</h2>
+        <button type="button" id="connectSubmitBtn" class="nav-btn" data-i18n="connect.submit">Connect</button>
+      </div>
+      <div class="sheet-body">
+        <section class="group">
+          <div class="group-card">
+            <label class="row connect-row">
+              <span class="visually-hidden" data-i18n="connect.fieldLabel">Invite link</span>
+              <textarea id="connectInput" rows="4" dir="ltr" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://…#k=…" aria-describedby="connectError connectHelp"></textarea>
+            </label>
+            <button type="button" class="row row-btn" id="connectPasteBtn"><span data-i18n="connect.paste">Paste</span><svg class="row-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4.5h1.5a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2H9"/><rect x="9" y="3" width="6" height="3.5" rx="1"/></svg></button>
+          </div>
+          <p class="group-footer connect-error" id="connectError" role="alert"></p>
+          <p class="group-footer settings-hint" id="connectHelp" data-i18n="connect.help">You get the link from the other parent, or from Safari: Settings → Copy parents’ link.</p>
+        </section>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Note: a sheet like Settings. "Save" is the first submit in DOM
        order; the grid puts it on the right. The field is multi-line (Enter
        adds a line, Cmd/Ctrl+Enter saves) and fills the sheet; app-init.js sets
@@ -384,6 +428,7 @@
   <script src="app-sync.js"></script>
   <script src="app-push.js"></script>
   <script src="app-settings.js"></script>
+  <script src="app-connect.js"></script>
   <script src="app-gestures.js"></script>
   <script src="app-init.js"></script>
 </body>

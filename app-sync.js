@@ -279,7 +279,6 @@ function updateSyncUi() {
   const access = document.getElementById("syncAccess");
   access.hidden = !enabled;
   access.querySelector(".row-value").textContent = t(readOnly ? "settings.roleChild" : "settings.roleParent");
-  document.getElementById("syncCreateActions").hidden = enabled;
   document.getElementById("syncParentActions").hidden = !isParent;
   document.getElementById("syncKeyActions").hidden = !isParent;
   document.getElementById("syncLeaveGroup").hidden = !enabled;
@@ -294,6 +293,7 @@ function updateSyncUi() {
   document.getElementById("personsGroup").hidden = readOnly;
   document.getElementById("backupGroup").hidden = readOnly;
   updateNotificationsUi();
+  updateConnectUi();
 }
 
 function syncPageUrl() {
@@ -310,6 +310,11 @@ async function shareUrl(url, title) {
       if (err.name === "AbortError") return "cancelled";
     }
   }
+  return copyUrl(url);
+}
+
+/** To the clipboard; where that is refused, shown for copying by hand. Resolves to "copied" or "manual". */
+async function copyUrl(url) {
   try {
     await navigator.clipboard.writeText(url);
     return "copied";
@@ -319,16 +324,21 @@ async function shareUrl(url, title) {
   }
 }
 
-async function shareSyncLink(kind) {
+/** The invite link of this calendar ("parent" or "kids"); null (and a notice) when there is no kids link here. */
+function syncLinkUrl(kind) {
   const readKey = syncEngine.readKey();
   if (kind === "kids" && !readKey) {
     setSyncNotice("notice.noChildLink");
-    return;
+    return null;
   }
-  const url =
-    kind === "kids"
-      ? KKSync.buildLink(syncPageUrl(), { key: readKey })
-      : KKSync.buildLink(syncPageUrl(), { key: syncEngine.key(), readKey });
+  return kind === "kids"
+    ? KKSync.buildLink(syncPageUrl(), { key: readKey })
+    : KKSync.buildLink(syncPageUrl(), { key: syncEngine.key(), readKey });
+}
+
+async function shareSyncLink(kind) {
+  const url = syncLinkUrl(kind);
+  if (!url) return;
   const title = t(kind === "kids" ? "share.linkTitleView" : "share.linkTitleEdit");
   const outcome = await shareUrl(url, title);
   if (outcome === "copied") setSyncNotice("notice.linkCopied");
@@ -443,61 +453,69 @@ async function leaveOnlineCalendar() {
   setSyncNotice("");
 }
 
+// Joins the calendar behind `link` ({ key, readKey }): from an opened link
+// (#k=…) or one pasted in by hand (app-connect.js). Asks before replacing
+// local entries, says what went wrong in an alert (never showing the key).
+// `offlineText`: what to do once online (open the link again / tap again).
+// Resolves to "joined", "already", "cancelled", "invalid" or "offline".
+async function joinSyncLink(link, { offlineText = "dialog.join.offlineText" } = {}) {
+  // A device whose key was refused (link reset, calendar deleted) is
+  // re-joined by the new link -- and the old link, opened again, is invalid
+  // rather than "already connected".
+  const rejected = syncEngine.isEnabled() && syncEngine.wasRejected();
+  if (rejected && syncEngine.key() === link.key) {
+    askInfo({ title: t("dialog.join.invalidTitle"), text: t("dialog.join.invalidText") });
+    return "invalid";
+  }
+  const alreadyJoined =
+    syncEngine.isEnabled() && (syncEngine.key() === link.key || syncEngine.readKey() === link.key);
+  if (alreadyJoined) {
+    // Silence would look like the link worked: say why nothing changed.
+    if (!document.getElementById("settingsDialog").open) openSettings();
+    setSyncNotice(
+      !isReadOnly() && link.key === syncEngine.readKey() ? "notice.alreadyParent" : "notice.alreadyJoined"
+    );
+    return "already";
+  }
+
+  const hasLocalData = Object.keys(state.entries).length > 0 || Object.keys(state.notes).length > 0;
+  if (hasLocalData || syncEngine.isEnabled()) {
+    const ok = await askConfirm(
+      rejected
+        ? { title: t("dialog.rejoin.title"), text: t("dialog.rejoin.text"), accept: t("dialog.rejoin.accept"), danger: true }
+        : { title: t("dialog.join.title"), text: t("dialog.join.text"), accept: t("dialog.join.accept"), danger: true }
+    );
+    if (!ok) return "cancelled";
+  }
+  try {
+    await syncEngine.join(link.key, link.readKey);
+  } catch (err) {
+    const offline = err.kind === "offline";
+    // Not awaited: the caller goes on (drops an invalid link) right away.
+    askInfo(
+      offline
+        ? { title: t("dialog.join.offlineTitle"), text: t(offlineText) }
+        : { title: t("dialog.join.invalidTitle"), text: t("dialog.join.invalidText") }
+    );
+    return offline ? "offline" : "invalid";
+  }
+  setSyncNotice("");
+  syncEngine.sync();
+  return "joined";
+}
+
 // A link with `#k=…` opens a shared calendar. The key is stripped from the
 // address bar once handled, so it doesn't linger in history or screenshots --
 // but only then: a reload (e.g. for an app update, see init()) in the middle
-// of joining must find the link still there to try again.
+// of joining must find the link still there to try again. Offline is not the
+// link's fault either: kept, so opening the app again retries.
 async function handleIncomingSyncLink() {
   const link = KKSync.parseLinkHash(location.hash);
   if (!link) return;
-  let keepLink = false;
+  let outcome = null;
   try {
-    // A device whose key was refused (link reset, calendar deleted) is
-    // re-joined by the new link -- and the old link, opened again, is invalid
-    // rather than "already connected".
-    const rejected = syncEngine.isEnabled() && syncEngine.wasRejected();
-    if (rejected && syncEngine.key() === link.key) {
-      askInfo({ title: t("dialog.join.invalidTitle"), text: t("dialog.join.invalidText") });
-      return;
-    }
-    const alreadyJoined =
-      syncEngine.isEnabled() && (syncEngine.key() === link.key || syncEngine.readKey() === link.key);
-    if (alreadyJoined) {
-      // Silence would look like the link worked: say why nothing changed.
-      openSettings();
-      setSyncNotice(
-        !isReadOnly() && link.key === syncEngine.readKey()
-          ? "notice.alreadyParent"
-          : "notice.alreadyJoined"
-      );
-      return;
-    }
-
-    const hasLocalData = Object.keys(state.entries).length > 0 || Object.keys(state.notes).length > 0;
-    if (hasLocalData || syncEngine.isEnabled()) {
-      const ok = await askConfirm(
-        rejected
-          ? { title: t("dialog.rejoin.title"), text: t("dialog.rejoin.text"), accept: t("dialog.rejoin.accept"), danger: true }
-          : { title: t("dialog.join.title"), text: t("dialog.join.text"), accept: t("dialog.join.accept"), danger: true }
-      );
-      if (!ok) return;
-    }
-    try {
-      await syncEngine.join(link.key, link.readKey);
-    } catch (err) {
-      // Offline is not the link's fault: keep it so opening the app again retries.
-      keepLink = err.kind === "offline";
-      // Not awaited: an invalid link is dropped now, not once the alert is answered.
-      askInfo(
-        keepLink
-          ? { title: t("dialog.join.offlineTitle"), text: t("dialog.join.offlineText") }
-          : { title: t("dialog.join.invalidTitle"), text: t("dialog.join.invalidText") }
-      );
-      return;
-    }
-    setSyncNotice("");
-    syncEngine.sync();
+    outcome = await joinSyncLink(link);
   } finally {
-    if (!keepLink) history.replaceState(null, "", location.pathname + location.search);
+    if (outcome !== "offline") history.replaceState(null, "", location.pathname + location.search);
   }
 }

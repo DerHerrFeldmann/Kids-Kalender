@@ -654,7 +654,37 @@ function parseLinkHash(hash) {
   return { key, readKey };
 }
 
-return { createSyncEngine, buildLink, parseLinkHash, stableStringify, sameValue, DEFAULT_API_BASE };
+// What a person pastes into "Mit Einladungslink verbinden" (an installed
+// Home Screen app can't be opened by the link: it has its own storage): the
+// whole link, its fragment (`#k=…&r=…` or `k=…&r=…`) or a bare key (the
+// server then tells the role). Tolerated: whitespace and line breaks
+// anywhere (a key never contains any), surrounding quotes or brackets, a
+// trailing sentence mark and percent-encoding. Anything else is null.
+const INVISIBLE_RE = /[\s​-‍⁠﻿]+/g;
+const WRAPPING_RE = /^["'`<>«»‹›“”„‟‘’‚‛()[\]]+|["'`<>«»‹›“”„‟‘’‚‛()[\].,;:!?]+$/g;
+// A link is ~150 characters; a pasted message of a few lines still fits.
+const MAX_INPUT_LENGTH = 2000;
+
+function parseLinkInput(text) {
+  if (typeof text !== "string" || text.length > MAX_INPUT_LENGTH) return null;
+  let s = text.replace(INVISIBLE_RE, "");
+  if (/%[0-9A-Fa-f]{2}/.test(s)) {
+    try {
+      s = decodeURIComponent(s).replace(INVISIBLE_RE, "");
+    } catch {
+      return null;
+    }
+    // Encoded twice: no key contains '%', so this is no link of ours.
+    if (s.includes("%")) return null;
+  }
+  s = s.replace(WRAPPING_RE, "");
+  if (isWellFormedKey(s)) return { key: s, readKey: null };
+  const at = s.indexOf("#k=");
+  if (at >= 0) return parseLinkHash(s.slice(at));
+  return s.startsWith("k=") ? parseLinkHash(`#${s}`) : null;
+}
+
+return { createSyncEngine, buildLink, parseLinkHash, parseLinkInput, stableStringify, sameValue, DEFAULT_API_BASE };
 })();
 
 if (typeof module !== "undefined") module.exports = KKSync;

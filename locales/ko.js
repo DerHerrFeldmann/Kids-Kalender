@@ -194,6 +194,23 @@
     "privacy.deleteHeader": "삭제",
     "privacy.expire_other": "{count}일 동안 사용하지 않으면 자동으로 삭제됩니다.",
     "privacy.deleteNow": "지금 삭제: 부모가 설정 → 공유 캘린더 삭제를 탭합니다.",
+
+    "connect.row": "초대 링크로 연결…",
+    "connect.title": "링크로 연결",
+    "connect.submit": "연결",
+    "connect.fieldLabel": "초대 링크",
+    "connect.paste": "붙여넣기",
+    "connect.help": "링크는 다른 부모에게 받거나 Safari에서 복사할 수 있습니다: 설정 → 부모 링크 복사.",
+    "connect.errorEmpty": "먼저 링크를 붙여넣으십시오.",
+    "connect.errorInvalid": "유효한 초대 링크가 아닙니다. 링크 전체를 다시 복사하십시오.",
+    "connect.offlineText": "온라인 상태가 되면 ‘연결’을 다시 탭하십시오.",
+    "connect.done": "공유 캘린더에 연결되었습니다.",
+    "connect.copyParent": "부모 링크 복사",
+    "connect.copyChild": "자녀 링크 복사",
+    "connect.hintTitle": "이미 공유 캘린더가 있습니까?",
+    "connect.hintText": "링크로 이 앱을 연결하십시오: 설정 → 초대 링크로 연결.",
+    "connect.hintButton": "링크로 연결",
+    "connect.storageHint": "홈 화면의 앱은 별도의 저장 공간을 사용합니다. 그곳에서 링크로 연결하십시오.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

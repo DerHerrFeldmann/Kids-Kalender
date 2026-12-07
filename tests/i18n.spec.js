@@ -71,7 +71,7 @@ test("every key the app uses exists in English, and every English key is used", 
   const app = readAppSource();
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const used = new Set([
-    ...[...app.matchAll(/"((?:app|defaults|nav|aria|owner|tip|handover|stats|settings|note|share|notice|dialog|privacy)\.[A-Za-z0-9.]+)"/g)].map((m) => m[1]),
+    ...[...app.matchAll(/"((?:app|defaults|nav|aria|owner|tip|handover|stats|settings|note|share|notice|dialog|privacy|connect)\.[A-Za-z0-9.]+)"/g)].map((m) => m[1]),
     ...[...html.matchAll(/data-i18n(?:-aria-label|-placeholder)?="([^"]+)"/g)].map((m) => m[1]),
   ]);
   expect([...used].filter((k) => !bases.has(k)), "used but missing in en").toEqual([]);
@@ -176,7 +176,7 @@ test("an unsupported device language (nl-NL) gets English", async ({ browser }) 
   await expect(page.locator("#settingsBtn")).toHaveAttribute("aria-label", "Settings");
   await expect(page.locator("#weekdayRow span").first()).toHaveText("Mon");
   await expect(page.locator("#p1Label")).toHaveText("Dad");
-  await expect(page.locator(".tip-title")).toHaveText("Assign days");
+  await expect(page.locator("#notesHint .tip-title")).toHaveText("Assign days");
   expect(await page.evaluate(() => localStorage.getItem("kk.lang"))).toBeNull();
   await context.close();
 });
@@ -354,7 +354,7 @@ test("no raw keys or missing-translation warnings during a smoke pass in both la
   await page.evaluate(() => {
     localStorage.setItem("kk.notes", JSON.stringify({ "2026-12-08": "Dentist" }));
   });
-  const keyLike = /^(app|defaults|nav|aria|owner|tip|handover|stats|settings|note|share|notice|dialog)\.[A-Za-z0-9.]+$/;
+  const keyLike = /^(app|defaults|nav|aria|owner|tip|handover|stats|settings|note|share|notice|dialog|connect)\.[A-Za-z0-9.]+$/;
   const rawKeys = [];
   const sweep = async () => {
     const found = await page.evaluate((src) => {

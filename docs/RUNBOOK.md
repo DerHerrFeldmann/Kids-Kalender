@@ -111,6 +111,18 @@ Es gibt keine geplanten Backups.
 
 Der Server kennt nur Hashes, der Link kann nicht wiederhergestellt werden. Hat noch ein Eltern-Geraet den Link (Einstellungen), kann er von dort neu geteilt oder zurueckgesetzt werden. Hat kein Geraet ihn mehr, ist der Kalender nicht mehr bearbeitbar; Daten bleiben auf Geraeten mit lokaler Kopie bzw. im JSON-Backup und koennen in einem neuen Kalender neu aufgebaut werden.
 
+## Home-Bildschirm-App hat eigenen Speicher
+
+Symptom: In Safari per Einladungslink verbunden, nach "Zum Home-Bildschirm" ist die App leer und unverbunden. Das ist iOS-Verhalten, kein Fehler der App.
+
+- Daten der Home-Bildschirm-App sind von Safari getrennt (WebKit: "kept isolated from Safari"), https://webkit.org/tracking-prevention/ ; WebKit-Bug 181849 ist laut WebKit "by design", https://bugs.webkit.org/show_bug.cgi?id=181849 .
+- Seit iOS 17.2 werden beim Hinzufuegen nur die Cookies einmalig kopiert, "no other kind of local storage", https://webkit.org/blog/14787/webkit-features-in-safari-17-2/ . Die App nutzt `localStorage`, also kommt nichts mit. Ein Cookie mit dem Schluessel waere technisch die einzige dokumentierte Uebergabe, wuerde aber an GitHub Pages gesendet: bewusst nicht genutzt.
+- Seit Safari 26 oeffnet jede Website vom Home-Bildschirm als Web-App, ein Manifest ist nicht mehr noetig, https://webkit.org/blog/17333/webkit-features-in-safari-26-0/ .
+- Welche URL die App startet: `start_url` aus `manifest.json` (`./index.html`) wird laut MDN-Kompatibilitaetsdaten seit iOS 11.3 unterstuetzt; ob iOS einen `#`-Teil der aktuellen URL behaelt, ist ungeprueft. Egal wie: die App entfernt den Schluessel nach dem Verbinden aus der URL (Datenschutz), es gibt also nichts zu uebernehmen.
+- Andere Uebergabewege (Storage Access API, Shared Storage, App Groups) zwischen Safari und Home-Bildschirm-App: keine Quelle gefunden (ungeprueft).
+
+Workaround fuer Nutzer: In Safari Einstellungen → "Eltern-Link kopieren" (oder den Link aus der Nachricht des anderen Elternteils kopieren), dann in der Home-Bildschirm-App Einstellungen → "Mit Einladungslink verbinden…" → Einfuegen → Verbinden. Die installierte App zeigt beim ersten Start unverbunden einen Hinweis darauf.
+
 ## Free-Plan-Limits
 
 Die Werte stammen aus Code-Kommentaren (`server/src/limits.js`, `wrangler.toml`); die aktuellen Cloudflare-Plan-Limits sind ungeprueft.

@@ -229,6 +229,23 @@
     "privacy.expire_many": "يُحذف تلقائيًا بعد {count} يومًا دون استخدام.",
     "privacy.expire_other": "يُحذف تلقائيًا بعد {count} يوم دون استخدام.",
     "privacy.deleteNow": "للحذف الآن: يضغط أحد الوالدين على الإعدادات ← حذف التقويم المشترك.",
+
+    "connect.row": "الاتصال عبر رابط الدعوة…",
+    "connect.title": "الاتصال عبر رابط",
+    "connect.submit": "اتصال",
+    "connect.fieldLabel": "رابط الدعوة",
+    "connect.paste": "لصق",
+    "connect.help": "تحصل على الرابط من ولي الأمر الآخر، أو من Safari: الإعدادات ← نسخ رابط الوالدين.",
+    "connect.errorEmpty": "الصق الرابط أولًا.",
+    "connect.errorInvalid": "هذا ليس رابط دعوة صالحًا. انسخ الرابط كاملًا مرة أخرى.",
+    "connect.offlineText": "اضغط على «اتصال» مرة أخرى عندما تكون متصلًا.",
+    "connect.done": "تم الاتصال بالتقويم المشترك.",
+    "connect.copyParent": "نسخ رابط الوالدين",
+    "connect.copyChild": "نسخ رابط الأطفال",
+    "connect.hintTitle": "هل لديك تقويم مشترك بالفعل؟",
+    "connect.hintText": "اربط هذا التطبيق برابطك: الإعدادات ← الاتصال عبر رابط الدعوة.",
+    "connect.hintButton": "الاتصال عبر رابط",
+    "connect.storageHint": "لتطبيق الشاشة الرئيسية مساحة تخزين خاصة به – اربطه هناك برابطك.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

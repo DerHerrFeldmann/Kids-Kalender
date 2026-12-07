@@ -1,4 +1,4 @@
-const CACHE_NAME = "kk-cache-v27";
+const CACHE_NAME = "kk-cache-v28";
 const ASSETS = [
   "./",
   "./index.html",
@@ -29,6 +29,7 @@ const ASSETS = [
   "./app-sync.js",
   "./app-push.js",
   "./app-settings.js",
+  "./app-connect.js",
   "./app-gestures.js",
   "./app-init.js",
   "./manifest.json",

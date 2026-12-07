@@ -195,6 +195,23 @@
     "privacy.deleteHeader": "删除",
     "privacy.expire_other": "连续 {count} 天未使用将自动删除。",
     "privacy.deleteNow": "立即删除：由家长点按“设置 → 删除共享日历”。",
+
+    "connect.row": "使用邀请链接连接…",
+    "connect.title": "使用链接连接",
+    "connect.submit": "连接",
+    "connect.fieldLabel": "邀请链接",
+    "connect.paste": "粘贴",
+    "connect.help": "链接可以从另一位家长那里获得，或在 Safari 中拷贝：设置 → 拷贝家长链接。",
+    "connect.errorEmpty": "请先粘贴链接。",
+    "connect.errorInvalid": "这不是有效的邀请链接。请重新拷贝完整的链接。",
+    "connect.offlineText": "联网后请再次轻点“连接”。",
+    "connect.done": "已连接到共享日历。",
+    "connect.copyParent": "拷贝家长链接",
+    "connect.copyChild": "拷贝孩子链接",
+    "connect.hintTitle": "已经有共享日历了？",
+    "connect.hintText": "使用你的链接连接此 App：设置 → 使用邀请链接连接。",
+    "connect.hintButton": "使用链接连接",
+    "connect.storageHint": "主屏幕上的 App 有独立的存储空间，请在那里用你的链接连接。",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

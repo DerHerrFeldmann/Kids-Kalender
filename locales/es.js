@@ -206,6 +206,23 @@
     "privacy.expire_many": "Se elimina automáticamente tras {count} de días sin uso.",
     "privacy.expire_other": "Se elimina automáticamente tras {count} días sin uso.",
     "privacy.deleteNow": "Eliminar ya: uno de los padres toca Ajustes → Eliminar calendario compartido.",
+
+    "connect.row": "Conectar con enlace de invitación…",
+    "connect.title": "Conectar con enlace",
+    "connect.submit": "Conectar",
+    "connect.fieldLabel": "Enlace de invitación",
+    "connect.paste": "Pegar",
+    "connect.help": "El enlace te lo da el otro progenitor, o lo copias en Safari: Ajustes → Copiar enlace para padres.",
+    "connect.errorEmpty": "Primero pega el enlace.",
+    "connect.errorInvalid": "Este no es un enlace de invitación válido. Vuelve a copiar el enlace completo.",
+    "connect.offlineText": "Vuelve a tocar «Conectar» cuando tengas conexión.",
+    "connect.done": "Conectado al calendario compartido.",
+    "connect.copyParent": "Copiar enlace para padres",
+    "connect.copyChild": "Copiar enlace para hijos",
+    "connect.hintTitle": "¿Ya tienes un calendario compartido?",
+    "connect.hintText": "Conecta esta app con tu enlace: Ajustes → Conectar con enlace de invitación.",
+    "connect.hintButton": "Conectar con enlace",
+    "connect.storageHint": "La app de la pantalla de inicio tiene su propio almacenamiento: conéctala allí con tu enlace.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

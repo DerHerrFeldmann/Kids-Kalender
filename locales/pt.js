@@ -206,6 +206,23 @@
     "privacy.expire_many": "Apagado automaticamente após {count} de dias sem uso.",
     "privacy.expire_other": "Apagado automaticamente após {count} dias sem uso.",
     "privacy.deleteNow": "Apagar agora: um responsável toca em Ajustes → Apagar calendário compartilhado.",
+
+    "connect.row": "Conectar com link de convite…",
+    "connect.title": "Conectar com link",
+    "connect.submit": "Conectar",
+    "connect.fieldLabel": "Link de convite",
+    "connect.paste": "Colar",
+    "connect.help": "Você recebe o link do outro responsável ou copia no Safari: Ajustes → Copiar link dos responsáveis.",
+    "connect.errorEmpty": "Cole o link primeiro.",
+    "connect.errorInvalid": "Este não é um link de convite válido. Copie o link inteiro novamente.",
+    "connect.offlineText": "Toque em “Conectar” novamente quando estiver online.",
+    "connect.done": "Conectado ao calendário compartilhado.",
+    "connect.copyParent": "Copiar link dos responsáveis",
+    "connect.copyChild": "Copiar link dos filhos",
+    "connect.hintTitle": "Já tem um calendário compartilhado?",
+    "connect.hintText": "Conecte este app com seu link: Ajustes → Conectar com link de convite.",
+    "connect.hintButton": "Conectar com link",
+    "connect.storageHint": "O app da Tela de Início tem armazenamento próprio – conecte-o lá com seu link.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);

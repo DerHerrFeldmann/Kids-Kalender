@@ -212,6 +212,23 @@
     "privacy.expire_many": "Удаляется автоматически через {count} дней без использования.",
     "privacy.expire_other": "Удаляется автоматически через {count} дня без использования.",
     "privacy.deleteNow": "Удалить сейчас: родитель нажимает Настройки → Удалить общий календарь.",
+
+    "connect.row": "Подключить по ссылке-приглашению…",
+    "connect.title": "Подключение по ссылке",
+    "connect.submit": "Подключить",
+    "connect.fieldLabel": "Ссылка-приглашение",
+    "connect.paste": "Вставить",
+    "connect.help": "Ссылку можно получить у другого родителя или в Safari: Настройки → Скопировать родительскую ссылку.",
+    "connect.errorEmpty": "Сначала вставьте ссылку.",
+    "connect.errorInvalid": "Это не ссылка-приглашение. Скопируйте всю ссылку еще раз.",
+    "connect.offlineText": "Нажмите «Подключить» еще раз, когда появится сеть.",
+    "connect.done": "Подключено к общему календарю.",
+    "connect.copyParent": "Скопировать родительскую ссылку",
+    "connect.copyChild": "Скопировать детскую ссылку",
+    "connect.hintTitle": "Уже есть общий календарь?",
+    "connect.hintText": "Подключите это приложение по своей ссылке: Настройки → Подключить по ссылке-приглашению.",
+    "connect.hintButton": "Подключить по ссылке",
+    "connect.storageHint": "У приложения на экране «Домой» отдельное хранилище – подключите его там по своей ссылке.",
   };
   if (typeof module !== "undefined" && module.exports) module.exports = { code, meta, dict };
   else I18n.register(code, meta, dict);
