@@ -48,11 +48,25 @@ function minAlpha(file) {
   return min;
 }
 
-for (const f of ["icon-180.png", "icon-192.png", "icon-512.png", "icon-1024.png"]) {
+for (const f of ["icon-180.png", "icon-192.png", "icon-512.png", "icon-1024.png", "icon-maskable-512.png"]) {
   test(`${f} is fully opaque (iOS fills transparency black)`, () => {
     expect(minAlpha(f)).toBe(255);
   });
 }
+
+test("manifest: 'any' icons plus a separate maskable one, all precached for offline", async ({ request }) => {
+  const manifest = await (await request.get("/manifest.json")).json();
+  expect(manifest.icons).toEqual([
+    { src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: "icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    { src: "icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ]);
+  const sw = await (await request.get("/sw.js")).text();
+  for (const { src } of manifest.icons) expect(sw).toContain(`"./${src}"`);
+  expect(sw).toContain('"./icons/icon-180.png"');
+  // The App Store size is never fetched by the PWA: not worth precaching.
+  expect(sw).not.toContain("icon-1024.png");
+});
 
 test("controls meet the 44px touch target", async ({ page }) => {
   await page.locator("#settingsBtn").click();
@@ -148,4 +162,62 @@ test("type tokens are rem-based on a 17px root so Dynamic Type scales them", asy
 test("html opts into the iOS body text style where supported", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "styles.css"), "utf8");
   expect(css).toMatch(/@supports \(font: -apple-system-body\)\s*\{\s*html\s*\{\s*font: -apple-system-body;/);
+});
+
+test("every SVG glyph is decorative (aria-hidden); the buttons carry the names", async ({ page }) => {
+  await page.locator("#settingsBtn").click();
+  const missing = await page.evaluate(() =>
+    [...document.querySelectorAll("svg")]
+      .filter((s) => s.getAttribute("aria-hidden") !== "true")
+      .map((s) => s.closest("[id]")?.id ?? s.outerHTML.slice(0, 60))
+  );
+  expect(missing).toEqual([]);
+});
+
+for (const scheme of ["light", "dark"]) {
+  test(`row chevron: 20px, stroke 2.5, --chevron gray with >= 3:1 on the card (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.locator("#settingsBtn").click();
+    const chevron = page.locator("#languageBtn .row-chevron");
+    const box = await chevron.boundingBox();
+    expect([box.width, box.height]).toEqual([20, 20]);
+    const { stroke, color, card } = await chevron.evaluate((el) => ({
+      stroke: getComputedStyle(el).strokeWidth,
+      color: getComputedStyle(el).color,
+      card: getComputedStyle(el.closest(".group-card")).backgroundColor,
+    }));
+    expect(stroke).toBe("2.5px");
+    expect(color).toBe(scheme === "light" ? "rgb(142, 142, 147)" : "rgb(110, 110, 115)");
+    const lum = (rgb) => {
+      const c = rgb.match(/\d+/g).slice(0, 3).map((v) => {
+        const x = v / 255;
+        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const [hi, lo] = [lum(color), lum(card)].sort((a, b) => b - a);
+    expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+}
+
+test("the tip's close button is a plain 15px xmark", async ({ page }) => {
+  const box = await page.evaluate(() => {
+    document.getElementById("notesHint").hidden = false;
+    const svg = document.querySelector("#notesHintDismiss svg");
+    const r = svg.getBoundingClientRect();
+    return [r.width, r.height];
+  });
+  expect(box).toEqual([15, 15]);
+});
+
+test("today's marker is a circle, and every day number has the same square box", async ({ page }) => {
+  const boxes = await page.evaluate(() =>
+    [...document.querySelectorAll("#dayGrid .day-cell .num")].map((n) => {
+      const r = n.getBoundingClientRect();
+      return `${r.width}x${r.height}`;
+    })
+  );
+  expect(new Set(boxes)).toEqual(new Set(["24x24"]));
+  const radius = await page.locator(".day-cell.today .num").evaluate((n) => getComputedStyle(n).borderRadius);
+  expect(parseFloat(radius)).toBeGreaterThanOrEqual(12);
 });

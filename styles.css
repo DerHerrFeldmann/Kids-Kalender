@@ -9,7 +9,8 @@
   /* Boundary of text inputs: >= 3:1 against the dialog background (WCAG 1.4.11). */
   --input-border: #8a8a8e;
   --chip-bg: #e9e9ec;
-  /* Interactive text (Heute, Auswählen/Fertig, chevrons, undo, tip close).
+  /* Interactive text and glyphs (Heute, Auswählen/Fertig, the top bar icons,
+     month chevrons, undo).
      iOS systemBlue (#007AFF) is only ~3.7:1 on --bg, so light mode uses a
      darker blue that clears 4.5:1; dark mode is systemBlue dark as is. */
   --tint: #0066cc;
@@ -17,6 +18,9 @@
      track so the selected segment is visible beyond hue (WCAG 1.4.11). */
   --segment-thumb: #ffffff;
   --segment-edge: #6e6e73;
+  /* Disclosure chevrons in list rows (iOS tertiary label gray): >= 3:1
+     against --card-bg, the group cards they sit on (WCAG 1.4.11). */
+  --chevron: #8e8e93;
   --p1-color: #a3cf8f;
   --p2-color: #f7dd86;
   --outside-opacity: 0.7;
@@ -72,6 +76,7 @@
     --tint: #0a84ff;
     --segment-thumb: #5a5a5e;
     --segment-edge: #8e8e93;
+    --chevron: #6e6e73;
     --danger: #ff453a;
     --danger-ink: #1c1c1e;
     --line-strong: rgba(255, 255, 255, 0.5);
@@ -178,7 +183,8 @@ html {
   border-radius: var(--radius-sm);
 }
 
-.icon-btn.tinted {
+.icon-btn.tinted,
+.topbar .icon-btn {
   color: var(--tint);
 }
 
@@ -257,7 +263,7 @@ html {
   border: none;
   appearance: none;
   -webkit-appearance: none;
-  color: var(--tint);
+  color: var(--muted);
   padding: 0;
   width: 44px;
   height: 44px;
@@ -267,8 +273,8 @@ html {
 }
 
 .notes-hint-dismiss svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   stroke-width: 2.5;
 }
 
@@ -472,8 +478,10 @@ body.read-only .title-subtitle {
   position: absolute;
   top: var(--space-1);
   inset-inline-start: var(--space-1);
+  /* Square, so today's marker (border-radius below) is a circle, as in the
+     iOS Calendar; every cell gets the same box so nothing shifts. */
   width: 24px;
-  height: 20px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1310,11 +1318,12 @@ dialog::backdrop {
 
 .row-chevron {
   flex: none;
-  width: 14px;
-  height: 14px;
-  margin-inline-start: calc(var(--space-1) - var(--space-3));
-  stroke-width: 3;
-  color: var(--muted);
+  width: 20px;
+  height: 20px;
+  /* The glyph is narrow inside its 20px box: pull it toward the value. */
+  margin-inline: calc(var(--space-1) - var(--space-3)) calc(-1 * var(--space-1));
+  stroke-width: 2.5;
+  color: var(--chevron);
 }
 
 /* Chevrons point the reading direction. */
@@ -1553,6 +1562,7 @@ dialog::backdrop {
     --line: var(--line-strong);
     --muted: var(--muted-strong);
     --weekday-fg: var(--muted-strong);
+    --chevron: var(--muted-strong);
   }
 
   .day-cell {
@@ -1565,6 +1575,7 @@ body.a11y-aids {
   --line: var(--line-strong);
   --muted: var(--muted-strong);
   --weekday-fg: var(--muted-strong);
+  --chevron: var(--muted-strong);
 }
 
 body.a11y-aids .day-cell {

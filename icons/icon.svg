@@ -1,0 +1,26 @@
+<!-- App icon "Wechseltag" (handover day): one calendar sheet split diagonally
+     like a shared day in the app (.day-cell.both), two binder rings.
+     Full-bleed square on purpose: iOS/Android apply their own mask; never
+     pre-round the corners. Content stays inside the central safe zone.
+     Rendered to the PNGs by scripts/render-icons.sh. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e9e9ee"/>
+    </linearGradient>
+    <clipPath id="sheet">
+      <rect x="212" y="242" width="600" height="600" rx="132"/>
+    </clipPath>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000000" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g id="art">
+    <rect x="212" y="242" width="600" height="600" rx="132" fill="#fadf73" filter="url(#shadow)"/>
+    <polygon points="212,242 812,242 812,842" fill="#9fd07f" clip-path="url(#sheet)"/>
+    <rect x="362" y="178" width="64" height="152" rx="32" fill="#3a3a3c"/>
+    <rect x="598" y="178" width="64" height="152" rx="32" fill="#3a3a3c"/>
+  </g>
+</svg>

@@ -44,8 +44,35 @@ function sameValue(a, b) {
 function emptyConfig() {
   // `rejected`: the server refused the key (link reset, calendar deleted);
   // kept so the app can word a re-join accurately even after a restart.
-  return { key: null, role: null, readKey: null, rev: 0, revs: {}, base: {}, lastSyncAt: null, rejected: false };
+  // `pendingWriteKey`/`pendingReadKey`: a key this device asked the server to
+  // switch to, saved before the request went out. Until the answer is known
+  // (see resolvePending) it may or may not be the one the server expects.
+  return {
+    key: null,
+    role: null,
+    readKey: null,
+    pendingWriteKey: null,
+    pendingReadKey: null,
+    rev: 0,
+    revs: {},
+    base: {},
+    lastSyncAt: null,
+    rejected: false,
+  };
 }
+
+// Same format as the server's keys: 32 random bytes as 43 base64url characters.
+function generateKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+const isWellFormedKey = (k) => typeof k === "string" && KEY_RE.test(k);
+
+const PENDING_FIELD = { write: "pendingWriteKey", read: "pendingReadKey" };
 
 /**
  * @param {object} options
@@ -81,8 +108,17 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
 
   // Sync paths hold a config loaded before their awaits. If the device has
   // left or joined another calendar since, writing it back would undo that.
+  // The key fields are only ever changed by rotate()/resolvePending(), which
+  // save directly: a sync that started earlier must not revert them.
   function saveIfCurrent(cfg) {
-    if (load().key === cfg.key) save(cfg);
+    const current = load();
+    if (current.key !== cfg.key) return;
+    save({
+      ...cfg,
+      readKey: current.readKey,
+      pendingWriteKey: current.pendingWriteKey,
+      pendingReadKey: current.pendingReadKey,
+    });
   }
 
   function setStatus(state, error = null) {
@@ -199,9 +235,16 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
   }
 
   async function syncOnce() {
-    const cfg = load();
-    if (!cfg.key) return;
+    if (!load().key) return;
     setStatus("syncing");
+    // A key rotation whose answer never arrived is settled first: if it went
+    // through, the current key is already refused and the pending one is ours.
+    await resolvePending();
+    const cfg = load();
+    if (!cfg.key) {
+      setStatus("idle");
+      return;
+    }
     try {
       if (cfg.role !== "read") await push(cfg);
       await pull(cfg);
@@ -279,17 +322,108 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     setStatus("idle");
   }
 
+  // Set while a rotation request is out: its pending key is undecided by
+  // design then, so resolvePending() must not judge (and drop) it meanwhile.
+  let rotating = false;
+
+  function adoptKey(cfg, which, key) {
+    if (which === "read") cfg.readKey = key;
+    else {
+      cfg.key = key;
+      cfg.rejected = false;
+    }
+  }
+
+  /**
+   * Settles keys from rotations whose response was lost (app killed, network
+   * gone): tries each pending key. Accepted in the expected role -> the
+   * rotation happened, it becomes the key in use. Refused -> it never
+   * happened, the pending key is dropped. Offline/server error -> undecided,
+   * kept for the next attempt. Returns which kinds of key it adopted.
+   */
+  async function resolvePending({ notify = true } = {}) {
+    const adopted = [];
+    if (rotating) return adopted;
+    for (const which of ["write", "read"]) {
+      const field = PENDING_FIELD[which];
+      const before = load();
+      const pending = before[field];
+      if (!before.key || !pending) continue;
+      let role = null;
+      try {
+        role = (await request("GET", `/api/changes?since=${before.rev}`, pending)).role;
+      } catch (err) {
+        if (!(err instanceof SyncError && err.kind === "unauthorized")) continue;
+      }
+      // Left, joined elsewhere or rotated again meanwhile: not ours to settle.
+      const cfg = load();
+      if (cfg.key !== before.key || cfg[field] !== pending) continue;
+      cfg[field] = null;
+      if (role === which) {
+        adoptKey(cfg, which, pending);
+        adopted.push(which);
+      }
+      save(cfg);
+    }
+    if (adopted.length) {
+      if (status.state === "unauthorized") Object.assign(status, { state: "idle", error: null });
+      adapter.onChange();
+      if (notify) for (const which of adopted) adapter.onKeyRecovered?.(which);
+    }
+    return adopted;
+  }
+
+  // The new key is made here and saved as pending before the request goes
+  // out, so a lost response can't lock this device out (see resolvePending).
   async function rotate(which) {
-    const oldKey = load().key;
-    const res = await request("POST", "/api/keys/rotate", oldKey, { which });
-    // Reloaded after the request: a sync may have saved progress meanwhile.
+    const field = PENDING_FIELD[which];
+    // An older rotation still undecided must be settled first: starting a new
+    // one would overwrite the key that may already be the valid one.
+    await resolvePending();
+    const start = load();
+    if (start[field]) throw new SyncError("offline");
+    const oldKey = start.key;
+    const newKey = generateKey();
+    save({ ...start, [field]: newKey });
+
+    let failure = null;
+    rotating = true;
+    try {
+      const res = await request("POST", "/api/keys/rotate", oldKey, { which, newKey });
+      if ((which === "read" ? res.readKey : res.writeKey) !== newKey) failure = new SyncError("error");
+    } catch (err) {
+      failure = err;
+    } finally {
+      rotating = false;
+    }
+
     const cfg = load();
-    if (cfg.key !== oldKey) throw new SyncError("error");
-    if (which === "read") cfg.readKey = res.readKey;
-    else cfg.key = res.writeKey;
-    save(cfg);
-    adapter.onChange();
-    return which === "read" ? res.readKey : res.writeKey;
+    if (cfg.key !== oldKey || cfg[field] !== newKey) {
+      // Left or joined another calendar meanwhile.
+      throw failure ?? new SyncError("error");
+    }
+    if (failure) {
+      // A clear "no" from the server (4xx): nothing changed there.
+      if (failure instanceof SyncError && failure.status >= 400 && failure.status < 500) {
+        save({ ...cfg, [field]: null });
+        throw failure;
+      }
+      // No (usable) answer: maybe the server did switch. Find out right away; if that
+      // fails too, the pending key stays for the next sync to settle.
+      const adopted = await resolvePending({ notify: false });
+      if (!adopted.includes(which)) throw failure;
+    } else {
+      adoptKey(cfg, which, newKey);
+      cfg[field] = null;
+      save(cfg);
+      // A sync refused with the old key while this was in flight.
+      if (status.state === "unauthorized") {
+        Object.assign(status, { state: "idle", error: null });
+        schedule();
+      }
+      adapter.onChange();
+    }
+    return newKey;
   }
 
   /** Deletes the online calendar for everyone, then leaves it; local data stays. Throws (and changes nothing) on failure. */
@@ -339,6 +473,10 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     },
     readKey: () => load().readKey,
     key: () => load().key,
+    hasPendingKey: () => {
+      const c = load();
+      return Boolean(c.pendingWriteKey || c.pendingReadKey);
+    },
     lastSyncAt: () => load().lastSyncAt,
     status: () => ({ ...status }),
   };
@@ -358,8 +496,7 @@ function parseLinkHash(hash) {
   const params = new URLSearchParams(hash.slice(1));
   const key = params.get("k");
   const readKey = params.get("r");
-  const wellFormed = (k) => typeof k === "string" && /^[A-Za-z0-9_-]{43}$/.test(k);
-  if (!wellFormed(key) || (readKey !== null && !wellFormed(readKey))) return null;
+  if (!isWellFormedKey(key) || (readKey !== null && !isWellFormedKey(readKey))) return null;
   return { key, readKey };
 }
 

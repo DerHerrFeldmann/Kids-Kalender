@@ -421,6 +421,164 @@ test.describe("resetting the parent link", () => {
   });
 });
 
+// The device makes the new key itself and saves it as pending before asking
+// the server, so a lost response can't lock it out of its own calendar.
+test.describe("key rotation survives a lost response", () => {
+  const stored = (d) => JSON.parse(d.storage.getItem("kk.sync"));
+
+  /**
+   * A parent whose network can be cut. `net.mode`: "ok"; "lose" (the server
+   * handles the rotate request but its answer is lost, then the network is
+   * fine again); "lose-then-offline" (answer lost, then no network);
+   * "offline" (nothing reaches the server).
+   */
+  async function flakyParent() {
+    const storage = memoryStorage();
+    const net = { mode: "ok", rotates: [] };
+    const fetchImpl = async (url, init) => {
+      const isRotate = url.endsWith("/api/keys/rotate");
+      if (isRotate) net.rotates.push({ init, storedAtSend: JSON.parse(storage.getItem("kk.sync")) });
+      if (net.mode === "offline") throw new TypeError("offline");
+      const res = await fetch(url, init);
+      if (isRotate && net.mode.startsWith("lose")) {
+        net.mode = net.mode === "lose" ? "ok" : "offline";
+        throw new TypeError("connection lost");
+      }
+      return res;
+    };
+    const a = device({ fetchImpl, storage });
+    a.app.data = { "d:2026-05-01": { o: "p1" } };
+    const keys = await a.engine.createCalendar();
+    return { ...a, keys, net };
+  }
+
+  test("the new key is generated on the device, saved as pending, then sent", async () => {
+    const a = await flakyParent();
+    const key = await a.engine.rotateWriteKey();
+    const [sent] = a.net.rotates;
+    expect(JSON.parse(sent.init.body)).toEqual({ which: "write", newKey: key });
+    expect(sent.init.headers.Authorization).toBe(`Bearer ${a.keys.writeKey}`);
+    expect(sent.storedAtSend).toMatchObject({ key: a.keys.writeKey, pendingWriteKey: key });
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(stored(a)).toMatchObject({ key, pendingWriteKey: null });
+  });
+
+  test("lost response, network fine right after: the reset still succeeds in place", async () => {
+    const a = await flakyParent();
+    a.net.mode = "lose";
+    const key = await a.engine.rotateWriteKey();
+    expect(stored(a)).toMatchObject({ key, pendingWriteKey: null });
+    await a.engine.sync();
+    expect(a.engine.status().state).toBe("idle");
+  });
+
+  test("after a lost response the next start adopts the pending key and syncs", async () => {
+    const a = await flakyParent();
+    const b = await joined(a.keys);
+    a.net.mode = "lose-then-offline";
+    await expect(a.engine.rotateWriteKey()).rejects.toMatchObject({ kind: "offline" });
+    const pending = stored(a).pendingWriteKey;
+    expect(stored(a).key).toBe(a.keys.writeKey);
+    // The server did switch: the old key is refused now.
+    expect((await fetch(`${API}/api/changes?since=0`, { headers: { Authorization: `Bearer ${a.keys.writeKey}` } })).status).toBe(401);
+
+    // App restart, network back.
+    const recovered = [];
+    const engine2 = createSyncEngine({
+      apiBase: API,
+      storage: a.storage,
+      adapter: {
+        snapshot: () => JSON.parse(JSON.stringify(a.app.data)),
+        apply: () => true,
+        resolveConflicts: async () => "theirs",
+        onChange() {},
+        onKeyRecovered: (which) => recovered.push(which),
+      },
+    });
+    a.app.data["d:2026-05-02"] = { o: "p2" };
+    await engine2.sync();
+    expect(engine2.status().state).toBe("idle");
+    expect(engine2.key()).toBe(pending);
+    expect(stored(a).pendingWriteKey).toBeNull();
+    expect(recovered).toEqual(["write"]);
+    // The edit made it to the server with the new key.
+    const kid = await joined(a.keys, "read");
+    expect(kid.app.data["d:2026-05-02"]).toEqual({ o: "p2" });
+    // The other parent is locked out, as with any reset.
+    await b.engine.sync();
+    expect(b.engine.status().state).toBe("unauthorized");
+  });
+
+  test("a pending key the server never got is dropped; the old key keeps working", async () => {
+    const a = await flakyParent();
+    a.net.mode = "offline"; // the request never reaches the server
+    await expect(a.engine.rotateWriteKey()).rejects.toMatchObject({ kind: "offline" });
+    expect(stored(a).pendingWriteKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    a.net.mode = "ok";
+    await a.engine.sync();
+    expect(a.engine.status().state).toBe("idle");
+    expect(stored(a)).toMatchObject({ key: a.keys.writeKey, pendingWriteKey: null });
+  });
+
+  test("a new reset first settles an undecided one, so the valid key is never overwritten", async () => {
+    const a = await flakyParent();
+    a.net.mode = "lose-then-offline";
+    await expect(a.engine.rotateWriteKey()).rejects.toMatchObject({ kind: "offline" });
+    const first = stored(a).pendingWriteKey;
+    a.net.mode = "ok";
+    const second = await a.engine.rotateWriteKey();
+    expect(second).not.toBe(first);
+    expect(stored(a)).toMatchObject({ key: second, pendingWriteKey: null });
+    await a.engine.sync();
+    expect(a.engine.status().state).toBe("idle");
+  });
+
+  test("a refused rotation (4xx) drops the pending key right away", async () => {
+    const a = await flakyParent();
+    const kid = await joined(a.keys, "read");
+    await expect(kid.engine.rotateWriteKey()).rejects.toMatchObject({ kind: "error", status: 403 });
+    expect(stored(kid).pendingWriteKey).toBeNull();
+    expect(kid.engine.key()).toBe(a.keys.readKey);
+  });
+
+  test("the read key: a lost response is settled the same way", async () => {
+    const a = await flakyParent();
+    a.net.mode = "lose-then-offline";
+    await expect(a.engine.rotateReadKey()).rejects.toMatchObject({ kind: "offline" });
+    const pending = stored(a).pendingReadKey;
+    a.net.mode = "ok";
+    await a.engine.sync();
+    expect(a.engine.readKey()).toBe(pending);
+    expect(stored(a).pendingReadKey).toBeNull();
+    const kid = await joined({ readKey: pending }, "read");
+    expect(kid.app.data["d:2026-05-01"]).toEqual({ o: "p1" });
+  });
+
+  test("a sync running during a read-key reset doesn't revert the new read key", async () => {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    let holdNext = false;
+    const slowFetch = async (url, init) => {
+      if (holdNext && url.includes("/api/changes")) {
+        holdNext = false;
+        await gate;
+      }
+      return fetch(url, init);
+    };
+    const a = device({ fetchImpl: slowFetch });
+    a.app.data = { "d:2026-05-01": { o: "p1" } };
+    await a.engine.createCalendar();
+    a.app.data["d:2026-05-02"] = { o: "p2" };
+    holdNext = true;
+    const running = a.engine.sync();
+    await new Promise((r) => setTimeout(r, 50));
+    const fresh = await a.engine.rotateReadKey();
+    release();
+    await running;
+    expect(a.engine.readKey()).toBe(fresh);
+  });
+});
+
 test.describe("deleting the online calendar", () => {
   test("deletes it for everyone; this device leaves but keeps its entries", async () => {
     const a = await parentWithCalendar({ "d:2026-05-01": { o: "p1" } });

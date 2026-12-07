@@ -7,6 +7,7 @@
 
 import { MAX_SUBSCRIPTION_FIELD_LENGTH } from "./limits.js";
 import { isPushLanguage } from "./push-messages.js";
+import { isWellFormedKey } from "./util.js";
 
 export const MAX_NOTE_LENGTH = 200;
 export const MAX_NAME_LENGTH = 20;
@@ -115,6 +116,17 @@ export function isValidSubscription(subscription) {
     isBoundedString(subscription.keys.p256dh) &&
     isBoundedString(subscription.keys.auth)
   );
+}
+
+/**
+ * A client-proposed key for POST /api/keys/rotate: `undefined` when none was
+ * sent (the server generates one, as for older clients), the key when it has
+ * exactly the generated format (32 random bytes, base64url without padding),
+ * `null` when it is malformed.
+ */
+export function parseProposedKey(newKey) {
+  if (newKey === undefined) return undefined;
+  return isWellFormedKey(newKey) ? newKey : null;
 }
 
 /** The language code if the push texts exist in it (exact app code, e.g. "zh-Hans"), else null. */

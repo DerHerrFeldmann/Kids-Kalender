@@ -1413,6 +1413,7 @@ const syncEngine = KKSync.createSyncEngine({
     apply: syncApply,
     resolveConflicts: resolveSyncConflicts,
     onChange: onSyncStateChange,
+    onKeyRecovered: onSyncKeyRecovered,
   },
 });
 
@@ -1431,6 +1432,17 @@ let syncNotice = "";
 function setSyncNotice(key) {
   syncNotice = key;
   updateSyncUi();
+}
+
+// A link reset whose answer got lost (it said "failed" then) turned out to
+// have gone through, usually noticed at the next app start: say so the next
+// time the settings are seen, since the old link no longer works.
+let recoveredKeyNotice = "";
+
+function onSyncKeyRecovered(which) {
+  const notice = which === "write" ? "notice.resetParentDone" : "notice.resetDone";
+  if (document.getElementById("settingsDialog").open) setSyncNotice(notice);
+  else recoveredKeyNotice = notice;
 }
 
 function formatSyncTime(iso) {
@@ -1935,7 +1947,8 @@ function populateSettingsForm() {
 
 function openSettings() {
   populateSettingsForm();
-  setSyncNotice("");
+  setSyncNotice(recoveredKeyNotice);
+  recoveredKeyNotice = "";
   const dialog = document.getElementById("settingsDialog");
   dialog.showModal();
   // Avoid auto-focusing the name text input (default first-focusable
@@ -2886,8 +2899,8 @@ function buildLanguageList() {
       check.setAttribute("stroke-linecap", "round");
       check.setAttribute("stroke-linejoin", "round");
       check.setAttribute("aria-hidden", "true");
-      const tick = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-      tick.setAttribute("points", "5 12.5 10 17.5 19 7");
+      const tick = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      tick.setAttribute("d", "M5 12.5l4.5 4.5L19 7");
       check.append(tick);
       option.append(label, check);
       option.addEventListener("click", () => {

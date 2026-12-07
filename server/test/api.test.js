@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { MAX_CHANGES_PER_REQUEST } from "../src/limits.js";
+import { generateKey } from "../src/util.js";
 import { ORIGIN, api, day, newCalendar, read, write } from "./helpers.js";
 
 describe("routing, CORS and errors", () => {
@@ -289,6 +290,125 @@ describe("key rotation", () => {
     const res = await api("POST", "/api/keys/rotate", { key: writeKey, body: { which: "admin" } });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_which");
+  });
+});
+
+// The client proposes the new key (and keeps it before sending), so a lost
+// response can't lock a parent out: the phone still knows the key the server
+// may now expect and can try it.
+describe("key rotation to a client-proposed key", () => {
+  const rotate = (key, body) => api("POST", "/api/keys/rotate", { key, body });
+
+  it("stores the proposed write key and answers with it", async () => {
+    const { writeKey, readKey } = await newCalendar();
+    const newKey = generateKey();
+    const res = await rotate(writeKey, { which: "write", newKey });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ writeKey: newKey });
+    expect((await read(writeKey)).status).toBe(401);
+    expect((await read(newKey)).body.role).toBe("write");
+    expect((await read(readKey)).body.role).toBe("read");
+  });
+
+  it("stores the proposed read key and answers with it", async () => {
+    const { writeKey, readKey } = await newCalendar();
+    const newKey = generateKey();
+    const res = await rotate(writeKey, { which: "read", newKey });
+    expect(res.body).toEqual({ readKey: newKey });
+    expect((await read(readKey)).status).toBe(401);
+    expect((await read(newKey)).body.role).toBe("read");
+  });
+
+  it.each([
+    ["too short", "a".repeat(42)],
+    ["too long", "a".repeat(44)],
+    ["padded", `${"a".repeat(42)}=`],
+    ["not base64url", `${"a".repeat(42)}+`],
+    ["not a string", 42],
+    ["null", null],
+  ])("rejects a malformed key (%s) with 400 and changes nothing", async (_, newKey) => {
+    const { writeKey } = await newCalendar();
+    const res = await rotate(writeKey, { which: "write", newKey });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("invalid_key");
+    expect((await read(writeKey)).body.role).toBe("write");
+  });
+
+  it("a retry with the old key after the rotation went through is refused (the old key is gone)", async () => {
+    const { writeKey } = await newCalendar();
+    const newKey = generateKey();
+    await rotate(writeKey, { which: "write", newKey });
+    expect((await rotate(writeKey, { which: "write", newKey })).status).toBe(401);
+  });
+
+  it("rotating the write key to the key in use is an idempotent no-op (retry after a lost response)", async () => {
+    const { writeKey, readKey } = await newCalendar();
+    await write(writeKey, [day("2026-05-01", { o: "p1" })]);
+    const newKey = generateKey();
+    const first = await rotate(writeKey, { which: "write", newKey });
+    const retry = await rotate(newKey, { which: "write", newKey });
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual(first.body);
+    expect((await read(newKey)).body.items).toHaveLength(1);
+    expect((await read(readKey)).body.role).toBe("read");
+  });
+
+  it("a retried read-key rotation (sent with the unchanged write key) answers the same", async () => {
+    const { writeKey } = await newCalendar();
+    const newKey = generateKey();
+    const first = await rotate(writeKey, { which: "read", newKey });
+    const retry = await rotate(writeKey, { which: "read", newKey });
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual(first.body);
+    expect((await read(newKey)).body.role).toBe("read");
+  });
+
+  it("a read key can't use the own-key no-op to rotate anything else", async () => {
+    const { writeKey, readKey } = await newCalendar();
+    // Its own key as the read key: a harmless no-op.
+    expect((await rotate(readKey, { which: "read", newKey: readKey })).status).toBe(200);
+    expect((await read(readKey)).body.role).toBe("read");
+    // Anything else stays write-only.
+    expect((await rotate(readKey, { which: "read", newKey: generateKey() })).status).toBe(403);
+    expect((await rotate(readKey, { which: "write", newKey: readKey })).status).toBe(403);
+    expect((await read(readKey)).body.role).toBe("read");
+    expect((await read(writeKey)).body.role).toBe("write");
+  });
+
+  it("refuses a key that is another calendar's (409 key_taken), in either column", async () => {
+    const a = await newCalendar();
+    const b = await newCalendar();
+    for (const [which, newKey] of [
+      ["write", b.writeKey],
+      ["write", b.readKey],
+      ["read", b.writeKey],
+      ["read", b.readKey],
+    ]) {
+      const res = await rotate(a.writeKey, { which, newKey });
+      expect(res.status, `${which} -> other calendar's key`).toBe(409);
+      expect(res.body.error).toBe("key_taken");
+    }
+    // Nothing moved on either side.
+    expect((await read(a.writeKey)).body.role).toBe("write");
+    expect((await read(a.readKey)).body.role).toBe("read");
+    expect((await read(b.writeKey)).body.role).toBe("write");
+    expect((await read(b.readKey)).body.role).toBe("read");
+  });
+
+  it("refuses to make the write and the read key of one calendar the same", async () => {
+    const { writeKey, readKey } = await newCalendar();
+    expect((await rotate(writeKey, { which: "write", newKey: readKey })).status).toBe(409);
+    expect((await rotate(writeKey, { which: "read", newKey: writeKey })).status).toBe(409);
+    expect((await read(readKey)).body.role).toBe("read");
+    expect((await read(writeKey)).body.role).toBe("write");
+  });
+
+  it("without newKey the server still generates the key (older clients)", async () => {
+    const { writeKey } = await newCalendar();
+    const res = await rotate(writeKey, { which: "write" });
+    expect(res.status).toBe(200);
+    expect(res.body.writeKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect((await read(res.body.writeKey)).body.role).toBe("write");
   });
 });
 

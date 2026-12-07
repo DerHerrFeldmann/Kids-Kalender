@@ -11,7 +11,7 @@ import {
 import { MAX_BODY_BYTES, MAX_CHANGES_PER_REQUEST, MAX_PUSH_SUBSCRIPTIONS_PER_CALENDAR } from "./limits.js";
 import { runCountdown } from "./push.js";
 import { countCreation, purgeThrottle } from "./throttle.js";
-import { isValidSubscription, normalizeItemValue, normalizeLang, sanitizeHandovers } from "./validate.js";
+import { isValidSubscription, normalizeItemValue, normalizeLang, parseProposedKey, sanitizeHandovers } from "./validate.js";
 import { isWellFormedKey, json, sha256Hex } from "./util.js";
 
 function corsHeaders(env, request) {
@@ -62,7 +62,7 @@ async function requireCalendar(env, request, { write = false } = {}) {
   const calendar = await authenticate(env, match[1]);
   if (!calendar) throw new HttpError(401, "unauthorized");
   if (write && calendar.role !== "write") throw new HttpError(403, "read_only");
-  return calendar;
+  return { ...calendar, key: match[1] };
 }
 
 async function handleCreateCalendar(env, request) {
@@ -105,11 +105,23 @@ async function handlePostChanges(env, request) {
   return { status: 200, body: result };
 }
 
+// `newKey` (optional, recommended): the client generates the new key and
+// keeps it before sending, so if the response is lost it can still find out
+// whether the rotation happened (by trying the new key) instead of being
+// locked out with its old one. Rotating to the key already stored is a no-op
+// 200 with the same body -- that includes "rotate to the key I'm calling
+// with", which is how a retry after a lost write-key response looks (the old
+// key no longer works). Without `newKey` the server generates one (older clients).
 async function handleRotateKey(env, request) {
-  const calendar = await requireCalendar(env, request, { write: true });
+  const calendar = await requireCalendar(env, request);
   const body = await readJsonBody(request);
   if (body.which !== "read" && body.which !== "write") throw new HttpError(400, "invalid_which");
-  const key = await rotateKey(env, calendar.id, body.which);
+  const newKey = parseProposedKey(body.newKey);
+  if (newKey === null) throw new HttpError(400, "invalid_key");
+  const ownKeyNoOp = newKey === calendar.key && calendar.role === body.which;
+  if (calendar.role !== "write" && !ownKeyNoOp) throw new HttpError(403, "read_only");
+  const key = await rotateKey(env, calendar.id, body.which, newKey);
+  if (key === null) throw new HttpError(409, "key_taken");
   return { status: 200, body: body.which === "read" ? { readKey: key } : { writeKey: key } };
 }
 

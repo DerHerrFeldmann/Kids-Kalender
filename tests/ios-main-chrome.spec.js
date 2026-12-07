@@ -328,9 +328,14 @@ for (const scheme of ["light", "dark"]) {
     await page.click("#nextMonth"); // enables "Heute"
     const tint = await cssColor(page, "var(--tint)");
     expect(tint).toBe(scheme === "light" ? "rgb(0, 102, 204)" : "rgb(10, 132, 255)");
-    for (const s of ["#todayBtn", "#paintModeBtn", "#prevMonth", "#nextMonth", "#notesHintDismiss"]) {
+    // The top bar glyphs are tinted like "Auswählen" next to them. The tip's
+    // close button is a plain secondary xmark (--muted), as on iOS tips.
+    for (const s of ["#todayBtn", "#paintModeBtn", "#prevMonth", "#nextMonth", "#settingsBtn", "#shareBtn"]) {
       expect(await page.locator(s).evaluate((e) => getComputedStyle(e).color), s).toBe(tint);
     }
+    expect(await page.locator("#notesHintDismiss").evaluate((e) => getComputedStyle(e).color)).toBe(
+      await cssColor(page, "var(--muted)")
+    );
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(contrast(tint, bg)).toBeGreaterThanOrEqual(4.5);
   });

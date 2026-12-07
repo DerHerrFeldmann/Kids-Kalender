@@ -120,14 +120,34 @@ export async function applyChanges(env, calendarId, changes, force, now = new Da
   };
 }
 
-/** Replaces one of the two keys; the old one stops working immediately. */
-export async function rotateKey(env, calendarId, which) {
-  const key = generateKey();
+/**
+ * Replaces one of the two keys; the old one stops working immediately.
+ * Returns the new key, or `null` if `key` (client-proposed) is already in use
+ * anywhere else: as another calendar's key, or as this calendar's other key
+ * (one key must never authenticate as two roles or calendars).
+ *
+ * Setting a key to the value it already has is a no-op success, so a client
+ * can safely retry a rotation whose response got lost.
+ */
+export async function rotateKey(env, calendarId, which, key = generateKey()) {
   const column = which === "write" ? "write_hash" : "read_hash";
-  await env.DB.prepare(`UPDATE calendars SET ${column} = ?2 WHERE id = ?1`)
-    .bind(calendarId, await sha256Hex(key))
-    .run();
-  return key;
+  const hash = await sha256Hex(key);
+  try {
+    // Check and write in one statement, so no other rotation can slip in between.
+    const { meta } = await env.DB.prepare(
+      `UPDATE calendars SET ${column} = ?2 WHERE id = ?1 AND NOT EXISTS (
+         SELECT 1 FROM calendars
+         WHERE (write_hash = ?2 OR read_hash = ?2) AND NOT (id = ?1 AND ${column} = ?2)
+       )`
+    )
+      .bind(calendarId, hash)
+      .run();
+    return meta.changes ? key : null;
+  } catch (err) {
+    // The UNIQUE constraints are the last line of defence for the same case.
+    if (/UNIQUE constraint failed/i.test(String(err?.message))) return null;
+    throw err;
+  }
 }
 
 export async function setHandovers(env, calendarId, handovers, now = new Date()) {

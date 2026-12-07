@@ -187,6 +187,85 @@ test.describe("Eltern-Link zurücksetzen", () => {
     await b.context.close();
   });
 
+  test("lost response: the server switched but the phone never heard back -> after a restart it heals itself with the key it kept", async ({ browser }) => {
+    const { a, b, date } = await twoParents(browser);
+    const oldKey = await a.page.evaluate(() => syncEngine.key());
+    let sentKey = null;
+    // The rotate request reaches the real worker and is handled there; only
+    // the answer is lost -- and the network stays gone afterwards.
+    await a.page.route("**/api/keys/rotate", async (route) => {
+      sentKey = JSON.parse(route.request().postData()).newKey;
+      const handled = await route.fetch();
+      expect(handled.status()).toBe(200);
+      await a.page.route("**/api/**", (r) => r.abort());
+      await route.abort();
+    });
+    await resetParentLink(a.page);
+    await answer(a.page, "accept");
+    await expect(a.page.locator("#syncStatus")).toHaveText(
+      "Der Link konnte nicht zurückgesetzt werden. Versuch es später noch mal."
+    );
+    // The phone still holds the old key, plus the new one as pending.
+    const stored = await a.page.evaluate(() => JSON.parse(localStorage.getItem("kk.sync")));
+    expect(stored.key).toBe(oldKey);
+    expect(stored.pendingWriteKey).toBe(sentKey);
+    expect(sentKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // ...and the server really switched: the old key is refused.
+    expect((await a.page.request.get(`${API}/api/changes?since=0`, { headers: { Authorization: `Bearer ${oldKey}` } })).status()).toBe(401);
+
+    // App restart, network back: the pending key is tried and adopted.
+    await a.page.unrouteAll({ behavior: "ignoreErrors" });
+    await a.page.reload({ waitUntil: "load" });
+    await a.page.waitForFunction(() => syncEngine.status().state === "idle" && !syncEngine.hasPendingKey());
+    expect(await a.page.evaluate(() => syncEngine.key())).toBe(sentKey);
+    await openSettings(a.page);
+    await expect(a.page.locator("#syncStatus")).toHaveText(
+      "Neuer Eltern-Link erzeugt. Schick ihn dem anderen Elternteil – der alte funktioniert nicht mehr."
+    );
+    await expect(a.page.locator("#readOnlyNote")).toHaveText("");
+
+    // Syncing works with it: A edits, a phone joining with A's (new) parent link sees it.
+    await a.page.keyboard.press("Escape");
+    const date2 = await currentMonthDate(a.page, 10);
+    await tapDay(a.page, date2);
+    await syncNow(a.page);
+    expect(await a.page.evaluate(() => syncEngine.status().state)).toBe("idle");
+    const newLink = await shareLink(a.page, "parent");
+    expect(new URLSearchParams(new URL(newLink).hash.slice(1)).get("k")).toBe(sentKey);
+    const c = await newDevice(browser, { url: newLink });
+    await c.page.waitForFunction(() => syncEngine.lastSyncAt());
+    expect(await entry(c.page, date2)).toBe("p1");
+    expect(await entry(c.page, date)).toBe("p1");
+    // B still has the old key: locked out, as with any reset.
+    await syncNow(b.page);
+    expect(await b.page.evaluate(() => syncEngine.status().state)).toBe("unauthorized");
+    for (const d of [a, b, c]) await d.context.close();
+  });
+
+  test("a pending key the server never accepted is dropped on restart; the current key keeps working", async ({ browser }) => {
+    const { a, b } = await twoParents(browser);
+    const key = await a.page.evaluate(() => syncEngine.key());
+    // E.g. the rotate request never left the phone before it was killed.
+    const neverSent = "Q".repeat(43);
+    await a.page.evaluate((k) => {
+      const cfg = JSON.parse(localStorage.getItem("kk.sync"));
+      localStorage.setItem("kk.sync", JSON.stringify({ ...cfg, pendingWriteKey: k }));
+    }, neverSent);
+    const probe = a.page.waitForRequest((r) => r.url().includes("/api/changes") && r.headers().authorization === `Bearer ${neverSent}`);
+    await a.page.reload({ waitUntil: "load" });
+    expect((await (await probe).response()).status()).toBe(401);
+    await a.page.waitForFunction(() => syncEngine.status().state === "idle" && syncEngine.lastSyncAt() && !syncEngine.hasPendingKey());
+    expect(await a.page.evaluate(() => syncEngine.key())).toBe(key);
+    expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem("kk.sync")).pendingWriteKey)).toBeNull();
+    await openSettings(a.page);
+    await expect(a.page.locator("#syncStatus")).not.toContainText("Neuer Eltern-Link");
+    // Nobody got locked out.
+    await syncNow(b.page);
+    expect(await b.page.evaluate(() => syncEngine.status().state)).toBe("idle");
+    await a.context.close();
+    await b.context.close();
+  });
+
   test("handovers for the reminders keep going out with the new key", async ({ browser }) => {
     const { a, b } = await twoParents(browser);
     await resetParentLink(a.page);
