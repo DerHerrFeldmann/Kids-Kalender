@@ -1,6 +1,6 @@
 name = "apartogether-api"
 main = "src/index.js"
-compatibility_date = "2025-01-01"
+compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
@@ -14,18 +14,27 @@ migrations_dir = "migrations"
 # routes = [{ pattern = "api.apartogether.de", custom_domain = true }]
 
 [triggers]
-# Fixed UTC times (23:00 and 11:00), not Berlin-local: lands exactly on
-# 00:00/12:00 Berlin during CET (winter), drifts an hour to 01:00/13:00
-# during CEST (summer). Only 2 crons instead of the DST-correct 4, to leave
-# headroom under the Workers Free plan's 5-cron-per-account cap.
-crons = ["0 23 * * *", "0 11 * * *"]
+# One cron, every full hour (UTC; Berlin is always a whole number of hours
+# off, so these are full Berlin hours too). src/cron.js decides from the
+# Europe/Berlin wall clock what is due: the push countdown starts at 00:00
+# and 12:00 Berlin time all year (DST-correct with a single cron) and is
+# continued in the following hours while devices are left over; the expiry
+# and throttle clean-up runs once a day at 03:00. The heartbeat for
+# GET /api/health is written on every run. Uses 1 of the Workers Free
+# plan's 5 crons per account.
+crons = ["0 * * * *"]
 
-# Workers Logs (dashboard: Workers > apartogether-api > Logs), included in the
-# Free plan (daily log cap, short retention). Sampling stays at the default
-# (head_sampling_rate = 1, i.e. every invocation). The worker's own errors are
-# prefixed "[apartogether]" and never contain keys, notes or push endpoints.
+# Workers Logs and Traces (dashboard: Workers > apartogether-api), included
+# in the Free plan (daily cap, short retention). Logs keep the default
+# sampling (every invocation); traces sample 10%. The worker logs one JSON
+# object per line with app = "apartogether" (src/log.js); it never contains
+# keys, notes or push endpoints.
 [observability]
 enabled = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
 
 [vars]
 VAPID_SUBJECT = "https://apartogether.de"

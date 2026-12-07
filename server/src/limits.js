@@ -9,6 +9,14 @@ export const MAX_BODY_BYTES = 256 * 1024;
 export const MAX_CHANGES_PER_REQUEST = 200;
 
 /**
+ * Largest page of GET /api/changes for clients that ask for pages
+ * (`limit`, clamped to this). A page always ends on a whole revision, so it
+ * can exceed this by up to MAX_CHANGES_PER_REQUEST - 1 items. Clients that
+ * send no `limit` (older app versions) still get everything at once.
+ */
+export const MAX_CHANGES_PAGE = 1000;
+
+/**
  * Items per calendar, tombstones included (413 calendar_full). One item per
  * day plus "settings": 10000 is ~27 years of daily entries, so no real family
  * gets near it, while a key holder can't grow a calendar without bound.
@@ -35,9 +43,30 @@ export const THROTTLE_RETENTION_DAYS = 2;
 
 /**
  * GET /api/health?strict=1 answers 503 once the last cron run is older than
- * this. The crons run every 12 hours, so 26 hours means one run was missed.
+ * this. The cron runs every hour (and writes the heartbeat every time), so
+ * 26 hours means it has stopped, not that a single run was missed.
  */
 export const CRON_STALE_HOURS = 26;
 
 /** Longest cron error text kept in the meta table (cron.lastError). */
 export const CRON_ERROR_MAX_LENGTH = 200;
+
+/**
+ * Push notifications sent per cron invocation. Each one is a fetch
+ * subrequest; Workers Free allows 50 per invocation including the cron's own
+ * D1 calls (at most 6, a batch counts once), so 40 leaves headroom. A slot
+ * with more due devices is finished by the following hourly runs.
+ * CPU is the tighter bound: encrypting and signing one push costs roughly
+ * 0.3 ms of native crypto (measured outside workerd), so a full batch of 40
+ * may exceed the Free plan's 10 ms per invocation; lower this if many
+ * devices subscribe while the worker stays on the Free plan.
+ */
+export const PUSH_BATCH_MAX = 40;
+
+/**
+ * GET /api/health?strict=1 answers 503 once this many consecutive cron runs
+ * of the same notification slot ended with devices still waiting (more
+ * than PUSH_BATCH_MAX * this devices, or devices that keep being pushed
+ * back): reminders are then arriving hours late.
+ */
+export const PUSH_DEFERRED_RUNS_MAX = 3;

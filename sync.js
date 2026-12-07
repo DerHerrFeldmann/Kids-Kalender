@@ -16,6 +16,14 @@ const KKSync = (() => {
 const DEFAULT_API_BASE = "https://apartogether-api.markofeldmann-development.workers.dev";
 const STORAGE_KEY = "kk.sync";
 const CHUNK_SIZE = 200;
+// Items per GET /api/changes page (the server's MAX_CHANGES_PAGE). Pages end
+// on whole revisions and come in revision order; `hasMore`/`cursor` say
+// whether and where to continue. A server without paging ignores `limit`
+// and answers everything at once, without `hasMore`.
+const PAGE_SIZE = 1000;
+const changesPath = (since) => `/api/changes?since=${since}&limit=${PAGE_SIZE}`;
+// Another page follows (and the server made progress, so this can't loop).
+const hasNextPage = (res, since) => res.hasMore === true && Number.isSafeInteger(res.cursor) && res.cursor > since;
 const SCHEDULE_DELAY_MS = 800;
 const POLL_INTERVAL_MS = 30000;
 const REQUEST_TIMEOUT_MS = 15000;
@@ -244,8 +252,35 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     }
   }
 
+  // Page by page: each one is applied and saved on its own, so a pull cut off
+  // half-way (offline, app closed) resumes after the last page it finished.
+  // Until the last page, the server's `rev` is that page's cursor; only the
+  // last page brings the calendar's revision.
   async function pull(cfg) {
-    const res = await request("GET", `/api/changes?since=${cfg.rev}`, cfg.key);
+    let since = cfg.rev;
+    // Only advance past revisions we've fully processed: with an unsent
+    // edit pending, the same items are fetched again next time and judged
+    // again then. Later pages are still applied meanwhile.
+    let allSettled = true;
+    for (;;) {
+      const res = await request("GET", changesPath(since), cfg.key);
+      const settled = applyPage(cfg, res);
+      if (settled === null) return false;
+      allSettled &&= settled;
+      if (allSettled) cfg.rev = res.rev;
+      if (!hasNextPage(res, since)) break;
+      saveIfCurrent(cfg);
+      since = res.cursor;
+    }
+    cfg.lastSyncAt = new Date().toISOString();
+    cfg.rejected = false;
+    saveIfCurrent(cfg);
+    return true;
+  }
+
+  // Applies one page of remote items. Returns whether every item of it was
+  // taken, or null when the app is busy (nothing taken, try later).
+  function applyPage(cfg, res) {
     cfg.role = res.role;
     const snapshot = adapter.snapshot();
     // A key whose local value differs from `base` is an unsent local edit
@@ -257,16 +292,9 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     const refused = (item) => isRefused(cfg, snapshot, item.key);
     const settled = res.items.filter((item) => refused(item) || sameValue(snapshot[item.key], cfg.base[item.key]));
     const fresh = settled.filter((item) => refused(item) || !sameValue(item.value, cfg.base[item.key]));
-    if (fresh.length && adapter.apply(fresh, { replace: false }) === false) return false;
+    if (fresh.length && adapter.apply(fresh, { replace: false }) === false) return null;
     for (const item of settled) recordApplied(cfg, item, item.rev);
-    // Only advance past revisions we've fully processed: with an unsent
-    // edit pending, the same items are fetched again next time and judged
-    // again then.
-    if (settled.length === res.items.length) cfg.rev = res.rev;
-    cfg.lastSyncAt = new Date().toISOString();
-    cfg.rejected = false;
-    saveIfCurrent(cfg);
-    return true;
+    return settled.length === res.items.length;
   }
 
   async function syncOnce() {
@@ -354,10 +382,20 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
 
   /** Switches this device to another calendar; the local data is replaced by the shared one. */
   async function join(key, readKey = null) {
-    const res = await request("GET", "/api/changes?since=0", key);
+    // All pages first: the device's data is replaced only once the whole
+    // calendar has arrived, so a join cut off half-way changes nothing.
+    const items = [];
+    let since = 0;
+    let res;
+    for (;;) {
+      res = await request("GET", changesPath(since), key);
+      items.push(...res.items);
+      if (!hasNextPage(res, since)) break;
+      since = res.cursor;
+    }
     const cfg = { ...emptyConfig(), key, role: res.role, readKey: res.role === "write" ? readKey : null };
-    adapter.apply(res.items, { replace: true });
-    for (const item of res.items) recordApplied(cfg, item, item.rev);
+    adapter.apply(items, { replace: true });
+    for (const item of items) recordApplied(cfg, item, item.rev);
     cfg.rev = res.rev;
     cfg.lastSyncAt = new Date().toISOString();
     save(cfg);
@@ -399,7 +437,8 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
       if (!before.key || !pending) continue;
       let role = null;
       try {
-        role = (await request("GET", `/api/changes?since=${before.rev}`, pending)).role;
+        // Only the role matters here: one item is the smallest answer.
+        role = (await request("GET", `/api/changes?since=${before.rev}&limit=1`, pending)).role;
       } catch (err) {
         if (!(err instanceof SyncError && err.kind === "unauthorized")) continue;
       }

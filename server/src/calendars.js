@@ -46,16 +46,49 @@ export async function authenticate(env, key, now = new Date()) {
   return { id: row.id, role: row.write_hash === hash ? "write" : "read", rev: row.rev };
 }
 
-export async function listChanges(env, calendarId, since) {
-  const [revResult, itemsResult] = await env.DB.batch([
-    env.DB.prepare("SELECT rev FROM calendars WHERE id = ?1").bind(calendarId),
-    // A first full sync (since = 0) has nothing to delete, so tombstones
-    // would only be dead weight.
+// Items changed after `since`. A first full sync (since = 0) has nothing to
+// delete, so tombstones would only be dead weight there.
+const CHANGED_SINCE = "FROM items WHERE calendar_id = ?1 AND rev > ?2 AND (?2 > 0 OR deleted = 0)";
+
+/**
+ * Without `limit`: everything after `since` and the calendar's revision
+ * (`{ rev, items }`, the response older clients expect).
+ *
+ * With `limit`: one page in revision order, `{ rev, items, hasMore, cursor }`.
+ * A page holds the first `limit` items plus the rest of the last revision
+ * among them -- items written by one request share a revision, and a page
+ * boundary inside one would make the next page (`since = cursor`) skip
+ * the rest. `cursor` is the highest revision on the page (`since` if empty).
+ * `rev` is the calendar's revision on the last page and `cursor` before
+ * that, so a client storing `rev` after any page resumes correctly.
+ * Everything is read in one D1 batch, i.e. one consistent snapshot.
+ */
+export async function listChanges(env, calendarId, since, limit = null) {
+  const revQuery = env.DB.prepare("SELECT rev FROM calendars WHERE id = ?1").bind(calendarId);
+  if (limit === null) {
+    const [revResult, itemsResult] = await env.DB.batch([
+      revQuery,
+      env.DB.prepare(`SELECT key, value, rev, deleted ${CHANGED_SINCE} ORDER BY rev, key`).bind(calendarId, since),
+    ]);
+    return { rev: revResult.results[0].rev, items: itemsResult.results.map(parseRow) };
+  }
+  // The revision of the limit-th item; NULL when fewer are left (last page).
+  // The fallback is a constant so the index range has an upper bound.
+  const boundary = `(SELECT rev ${CHANGED_SINCE} ORDER BY rev LIMIT 1 OFFSET ?3 - 1)`;
+  const [revResult, itemsResult, moreResult] = await env.DB.batch([
+    revQuery,
     env.DB.prepare(
-      "SELECT key, value, rev, deleted FROM items WHERE calendar_id = ?1 AND rev > ?2 AND (?2 > 0 OR deleted = 0) ORDER BY rev, key"
-    ).bind(calendarId, since),
+      `SELECT key, value, rev, deleted ${CHANGED_SINCE} AND rev <= COALESCE(${boundary}, 9007199254740991) ORDER BY rev, key`
+    ).bind(calendarId, since, limit),
+    // Later pages ask with since > 0, so tombstones count from here on.
+    env.DB.prepare(
+      `SELECT EXISTS (SELECT 1 FROM items WHERE calendar_id = ?1 AND rev > ${boundary}) AS more`
+    ).bind(calendarId, since, limit),
   ]);
-  return { rev: revResult.results[0].rev, items: itemsResult.results.map(parseRow) };
+  const items = itemsResult.results.map(parseRow);
+  const hasMore = moreResult.results[0].more === 1;
+  const cursor = items.length ? items[items.length - 1].rev : since;
+  return { rev: hasMore ? cursor : revResult.results[0].rev, items, hasMore, cursor };
 }
 
 /**

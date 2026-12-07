@@ -219,7 +219,7 @@ test.describe("opening a link", () => {
     const joiner = await newDevice(browser, {
       url: link,
       beforeGoto: (page) =>
-        page.route("**/api/changes?since=0", async (route) => {
+        page.route("**/api/changes?since=0&limit=1000", async (route) => {
           await gate;
           await route.continue();
         }),

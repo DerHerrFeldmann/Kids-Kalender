@@ -1,6 +1,7 @@
 # Uptime check for Apartogether. Protects against silent failures nobody
-# would otherwise notice: the API worker being down, its cron (push
-# reminders, data cleanup) failing or not running for more than 26 hours
+# would otherwise notice: the API worker being down, its hourly cron (push
+# reminders, daily data cleanup) failing, not running for more than 26
+# hours, or leaving reminders undelivered for 3 runs in a row
 # (GET /api/health?strict=1 answers 503 then), and the GitHub Pages app or
 # its service worker (sw.js) being unreachable. Any failure fails the job,
 # and GitHub emails the repository owner about the failed scheduled run.

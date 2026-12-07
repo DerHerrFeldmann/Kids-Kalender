@@ -233,7 +233,7 @@ describe("runCountdown per language", () => {
     const send = vi.fn().mockResolvedValue("sent");
 
     const summary = await runCountdown(env, { now: fixedNow, slot: "s1", send });
-    expect(summary).toEqual({ sent: 6, skipped: 0, removed: 0 });
+    expect(summary).toMatchObject({ sent: 6, failed: 0, gone: 0, expired: 0, deferred: 0 });
     const byEndpoint = Object.fromEntries(send.mock.calls.map(([, sub, n]) => [sub.endpoint.split("/").pop(), n]));
     expect(byEndpoint["de-1"]).toEqual({ title: "Wechsel-Countdown", body: "Noch 2 Tage, dann übernimmt Mama", badge: 2 });
     expect(byEndpoint["de-2"]).toBe(byEndpoint["de-1"]); // same object: built once

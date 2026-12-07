@@ -639,3 +639,128 @@ test.describe("links", () => {
     }
   });
 });
+
+// Big calendars come in pages of 1000 items (GET /api/changes?limit=1000,
+// whole revisions per page). These run against the real worker.
+test.describe("big calendars (paged changes)", () => {
+  function manyDays(count, owner = "p1", start = Date.UTC(2020, 0, 1)) {
+    const data = {};
+    for (let i = 0; i < count; i++) {
+      data[`d:${new Date(start + i * 86400000).toISOString().slice(0, 10)}`] = { o: owner };
+    }
+    return data;
+  }
+
+  // Records the GET /api/changes calls; `failAfter(n)`: every GET after the
+  // n-th from now on fails like a dropped connection until `online()`.
+  function recordingFetch() {
+    const gets = [];
+    let allowed = Infinity;
+    const fetchImpl = async (url, init) => {
+      if (init.method === "GET" && url.includes("/api/changes")) {
+        if (allowed <= 0) throw new TypeError("offline");
+        allowed--;
+        gets.push(new URL(url).search);
+      }
+      return fetch(url, init);
+    };
+    return { fetchImpl, gets, failAfter: (n) => (allowed = n), online: () => (allowed = Infinity) };
+  }
+
+  const storedRev = (d) => JSON.parse(d.storage.getItem("kk.sync")).rev;
+  // The calendar's revision, from an unpaged request (as older clients make them).
+  const calendarRev = async (key) =>
+    (await (await fetch(`${API}/api/changes?since=0`, { headers: { Authorization: `Bearer ${key}` } })).json()).rev;
+
+  test("a device joining a calendar of more than 1000 items gets all of them, page by page", async () => {
+    const a = await parentWithCalendar(manyDays(1250));
+    const net = recordingFetch();
+    const b = device({ fetchImpl: net.fetchImpl });
+    await b.engine.join(a.keys.writeKey, a.keys.readKey);
+    expect(Object.keys(b.app.data)).toHaveLength(1250);
+    expect(b.app.data).toEqual(a.app.data);
+    expect(net.gets).toEqual(["?since=0&limit=1000", "?since=5&limit=1000"]);
+    // One replace with the whole calendar, not one per page.
+    expect(b.app.applied).toHaveLength(1);
+    expect(storedRev(b)).toBe(7); // the calendar's revision, from the last page
+    expect(await calendarRev(a.keys.writeKey)).toBe(7);
+    // Nothing left to fetch, and the next sync starts from there.
+    await b.engine.sync();
+    expect(net.gets.at(-1)).toBe("?since=7&limit=1000");
+    expect(b.engine.status().state).toBe("idle");
+  });
+
+  test("a join cut off half-way fails and leaves the device unchanged", async () => {
+    const a = await parentWithCalendar(manyDays(1250));
+    const net = recordingFetch();
+    const b = device({ fetchImpl: net.fetchImpl });
+    b.app.data = { "d:2030-01-01": { o: "p2" } };
+    net.failAfter(1);
+    await expect(b.engine.join(a.keys.readKey)).rejects.toMatchObject({ kind: "offline" });
+    expect(b.engine.isEnabled()).toBe(false);
+    expect(b.app.data).toEqual({ "d:2030-01-01": { o: "p2" } });
+    net.online();
+    await b.engine.join(a.keys.readKey);
+    expect(b.app.data).toEqual(a.app.data);
+  });
+
+  test("a sync bringing more than 1000 changes, cut off half-way, resumes where it stopped", async () => {
+    const a = await parentWithCalendar({ "d:2019-12-31": { o: "p2" } });
+    const net = recordingFetch();
+    const kid = device({ fetchImpl: net.fetchImpl });
+    await kid.engine.join(a.keys.readKey);
+    expect(storedRev(kid)).toBe(1);
+
+    Object.assign(a.app.data, manyDays(1250));
+    await a.engine.sync(); // revs 2..8, 200 items each but the last
+    net.gets.length = 0;
+    net.failAfter(1);
+    await kid.engine.sync();
+    expect(kid.engine.status().state).toBe("offline");
+    // The first page is in and saved; the stored revision is its cursor, not the calendar's.
+    expect(Object.keys(kid.app.data)).toHaveLength(1001);
+    expect(storedRev(kid)).toBe(6);
+
+    net.online();
+    await kid.engine.sync();
+    expect(kid.engine.status().state).toBe("idle");
+    expect(net.gets).toEqual(["?since=1&limit=1000", "?since=6&limit=1000"]);
+    expect(kid.app.data).toEqual(a.app.data);
+    expect(storedRev(kid)).toBe(8);
+    // Each item was applied once: the resumed run didn't fetch page one again.
+    expect(kid.app.applied.slice(1).flat()).toHaveLength(1250);
+  });
+
+  test("an unsent local edit on an early page holds the revision back, later pages still arrive", async () => {
+    const a = await parentWithCalendar({});
+    let refusePosts = false;
+    const fetchImpl = (url, init) =>
+      refusePosts && init.method === "POST"
+        ? Promise.resolve(new Response(JSON.stringify({ error: "calendar_full" }), { status: 413 }))
+        : fetch(url, init);
+    const b = await joined(a.keys, "write", { fetchImpl });
+    const before = storedRev(b);
+    Object.assign(a.app.data, manyDays(1250));
+    await a.engine.sync();
+
+    // b changes a day that is on the first page and can't send it (4xx), so it pulls anyway.
+    const firstDay = "d:2020-01-01";
+    const lastDay = Object.keys(a.app.data).sort().at(-1);
+    b.app.data[firstDay] = { o: "p2" };
+    refusePosts = true;
+    await b.engine.sync();
+    expect(b.engine.status().state).toBe("error");
+    expect(b.app.data[firstDay]).toEqual({ o: "p2" }); // the unsent edit is kept
+    expect(b.app.data[lastDay]).toEqual({ o: "p1" }); // the second page arrived
+    expect(storedRev(b)).toBe(before); // judged again next time
+
+    // Once it can push, the edit meets the other parent's version as a conflict.
+    refusePosts = false;
+    await b.engine.sync();
+    expect(b.app.conflicts).toHaveLength(1);
+    expect(b.app.conflicts[0].map((c) => c.key)).toEqual([firstDay]);
+    expect(b.engine.status().state).toBe("idle");
+    expect(b.app.data).toEqual(a.app.data);
+    expect(storedRev(b)).toBe(await calendarRev(a.keys.writeKey));
+  });
+});

@@ -181,7 +181,7 @@ describe("runCountdown", () => {
     const send = vi.fn().mockResolvedValue("sent");
 
     const first = await runCountdown(env, { now: fixedNow, slot: "s1", send });
-    expect(first).toEqual({ sent: 2, skipped: 0, removed: 0 });
+    expect(first).toMatchObject({ sent: 2, failed: 0, gone: 0, expired: 0, deferred: 0 });
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0][2]).toEqual({
       title: "Wechsel-Countdown",
@@ -190,7 +190,7 @@ describe("runCountdown", () => {
     });
 
     const again = await runCountdown(env, { now: fixedNow, slot: "s1", send });
-    expect(again).toEqual({ sent: 0, skipped: 2, removed: 0 });
+    expect(again).toMatchObject({ sent: 0, failed: 0, gone: 0, expired: 0, deferred: 0 });
     expect(send).toHaveBeenCalledTimes(2);
 
     const nextSlot = await runCountdown(env, { now: fixedNow, slot: "s2", send });
@@ -210,7 +210,7 @@ describe("runCountdown", () => {
     const { writeKey } = await newCalendar();
     await subscribe(writeKey, await makeSubscription());
     const summary = await runCountdown(env, { now: fixedNow, slot: "s1", send: async () => "gone" });
-    expect(summary).toEqual({ sent: 0, skipped: 0, removed: 1 });
+    expect(summary).toMatchObject({ sent: 0, failed: 0, gone: 1, expired: 0, deferred: 0 });
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first()).n).toBe(0);
   });
 
@@ -218,7 +218,7 @@ describe("runCountdown", () => {
     const { writeKey } = await newCalendar();
     await subscribe(writeKey, await makeSubscription());
     const summary = await runCountdown(env, { now: fixedNow, slot: "s1", send: async () => "failed" });
-    expect(summary).toEqual({ sent: 0, skipped: 1, removed: 0 });
+    expect(summary).toMatchObject({ sent: 0, failed: 1, gone: 0, expired: 0, deferred: 0 });
     const row = await env.DB.prepare("SELECT last_notified_slot FROM push_subscriptions").first();
     expect(row.last_notified_slot).toBeNull();
   });
@@ -238,7 +238,9 @@ describe("runCountdown", () => {
     const send = vi.fn().mockResolvedValue("sent");
     const summary = await runCountdown(env, { now: fixedNow, slot: "s1", send });
     expect(send).not.toHaveBeenCalled();
-    expect(summary).toEqual({ sent: 0, skipped: 1, removed: 1 });
+    // Stale: not due (kept); abandoned: deleted.
+    expect(summary).toMatchObject({ sent: 0, failed: 0, gone: 0, expired: 1, deferred: 0 });
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions").first()).n).toBe(1);
   });
 
   it("falls back to the creation date when handovers were never synced", async () => {
@@ -253,8 +255,38 @@ describe("runCountdown", () => {
   it("does nothing without subscriptions", async () => {
     await newCalendar();
     const send = vi.fn();
-    expect(await runCountdown(env, { now: fixedNow, send })).toEqual({ sent: 0, skipped: 0, removed: 0 });
+    expect(await runCountdown(env, { now: fixedNow, send })).toMatchObject({
+      sent: 0,
+      failed: 0,
+      gone: 0,
+      expired: 0,
+      deferred: 0,
+    });
     expect(send).not.toHaveBeenCalled();
+  });
+  it("sends at most `limit` per run and leaves the rest due for the next run of the slot", async () => {
+    const { writeKey } = await newCalendar();
+    for (const name of ["a", "b", "c"]) await subscribe(writeKey, await makeSubscription(name));
+    const send = vi.fn().mockResolvedValue("sent");
+    expect(await runCountdown(env, { now: fixedNow, slot: "s1", send, limit: 2 })).toMatchObject({ sent: 2, deferred: 1 });
+    expect(await runCountdown(env, { now: fixedNow, slot: "s1", send, limit: 2 })).toMatchObject({ sent: 1, deferred: 0 });
+    expect(await runCountdown(env, { now: fixedNow, slot: "s1", send, limit: 2 })).toMatchObject({ sent: 0, deferred: 0 });
+    const endpoints = send.mock.calls.map(([, sub]) => sub.endpoint);
+    expect(new Set(endpoints).size).toBe(3);
+  });
+
+  it("serves the longest-waiting first: never notified, then the oldest slot", async () => {
+    const { writeKey } = await newCalendar();
+    for (const name of ["recent", "old", "never"]) await subscribe(writeKey, await makeSubscription(name));
+    const setSlot = (name, slot) =>
+      env.DB.prepare("UPDATE push_subscriptions SET last_notified_slot = ?2 WHERE subscription LIKE ?1")
+        .bind(`%push.example/${name}"%`, slot)
+        .run();
+    await setSlot("recent", "2026-05-09:12");
+    await setSlot("old", "2026-05-08:00");
+    const send = vi.fn().mockResolvedValue("sent");
+    for (let i = 0; i < 3; i++) await runCountdown(env, { now: fixedNow, slot: "2026-05-10:12", send, limit: 1 });
+    expect(send.mock.calls.map(([, sub]) => sub.endpoint.split("/").pop())).toEqual(["never", "old", "recent"]);
   });
 });
 
@@ -294,30 +326,38 @@ describe("sendWebPush", () => {
 });
 
 describe("scheduled handler", () => {
-  it("sends the countdown with its own slot per cron and cleans up expired calendars", async () => {
+  it("sends the countdown at 12:00 and 00:00 Berlin time, one slot each, and nothing in between", async () => {
     const { writeKey } = await newCalendar();
     await subscribe(writeKey, await makeSubscription());
-    const expired = await newCalendar();
-    const longAgo = new Date(fixedNow.getTime() - 500 * 86400000).toISOString();
-    await env.DB.prepare("UPDATE calendars SET last_active_at = ?1 WHERE read_hash = (SELECT read_hash FROM calendars ORDER BY id DESC LIMIT 1)")
-      .bind(longAgo)
-      .run();
-    expect(expired.writeKey).toBeTruthy();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 201 }));
+    const at = (iso) => worker.scheduled(createScheduledController({ scheduledTime: Date.parse(iso), cron: "0 * * * *" }), env);
+    const slot = async () => (await env.DB.prepare("SELECT last_notified_slot FROM push_subscriptions").first()).last_notified_slot;
 
-    await worker.scheduled(createScheduledController({ scheduledTime: fixedNow.getTime(), cron: "0 11 * * *" }), env);
+    await at("2026-05-10T10:00:00Z"); // 12:00 CEST
     expect(fetch).toHaveBeenCalledTimes(1);
-    const slot1 = (await env.DB.prepare("SELECT last_notified_slot FROM push_subscriptions").first()).last_notified_slot;
-    expect(slot1).toBe("2026-05-10:0 11 * * *");
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM calendars").first()).n).toBe(1);
-
-    // The second daily cron is not swallowed as "already notified today".
-    await worker.scheduled(createScheduledController({ scheduledTime: fixedNow.getTime(), cron: "0 23 * * *" }), env);
+    expect(await slot()).toBe("2026-05-10:12");
+    await at("2026-05-10T11:00:00Z"); // 13:00: the slot is done
+    await at("2026-05-10T21:00:00Z"); // 23:00
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // The midnight run is not swallowed as "already notified today".
+    await at("2026-05-10T22:00:00Z"); // 00:00 on 2026-05-11
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await slot()).toBe("2026-05-11:00");
+  });
+
+  it("cleans up expired calendars once a day, at 03:00 Berlin time", async () => {
+    await newCalendar();
+    const longAgo = new Date(fixedNow.getTime() - 500 * 86400000).toISOString();
+    await env.DB.prepare("UPDATE calendars SET last_active_at = ?1").bind(longAgo).run();
+    const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM calendars").first()).n;
+    await worker.scheduled(createScheduledController({ scheduledTime: fixedNow.getTime(), cron: "0 * * * *" }), env);
+    expect(await count()).toBe(1);
+    await worker.scheduled(createScheduledController({ scheduledTime: Date.parse("2026-05-11T01:00:00Z"), cron: "0 * * * *" }), env);
+    expect(await count()).toBe(0);
   });
 
   it("falls back to the current time when the event has no scheduled time", async () => {
     await newCalendar();
-    await worker.scheduled({ cron: "0 11 * * *" }, env);
+    await worker.scheduled({ cron: "0 * * * *" }, env);
   });
 });

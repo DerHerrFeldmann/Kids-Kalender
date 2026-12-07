@@ -17,6 +17,24 @@ describe("routing, CORS and errors", () => {
     expect((await api("DELETE", "/api/changes")).body).toEqual({ error: "not_found" });
   });
 
+  it("marks every JSON answer, errors and 404 included, no-store and nosniff", async () => {
+    const { writeKey } = await newCalendar();
+    const responses = [
+      await api("GET", "/api/health"),
+      await api("GET", "/api/changes?since=0", { key: writeKey }),
+      await api("GET", "/api/changes?since=0", { key: "A".repeat(43) }), // 401
+      await api("GET", "/api/changes?since=x", { key: writeKey }), // 400
+      await api("POST", "/api/changes", { key: writeKey, body: "{" }), // 400 invalid_json
+      await api("GET", "/nope"), // 404
+    ];
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 401, 400, 400, 404]);
+    for (const res of responses) {
+      expect(res.headers.get("Content-Type")).toBe("application/json");
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    }
+  });
+
   it("answers preflight requests without auth", async () => {
     const res = await api("OPTIONS", "/api/changes", { origin: ORIGIN });
     expect(res.status).toBe(204);

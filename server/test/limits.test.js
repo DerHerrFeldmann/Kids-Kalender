@@ -11,6 +11,7 @@ import {
   THROTTLE_RETENTION_DAYS,
 } from "../src/limits.js";
 import { throttleSubject } from "../src/throttle.js";
+import { berlinClock, MAINTENANCE_HOUR } from "../src/cron.js";
 import { api, day, newCalendar, read, write } from "./helpers.js";
 
 const count = async (table) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n;
@@ -105,7 +106,10 @@ describe("calendar creation throttle (per IP)", () => {
       env.DB.prepare("INSERT INTO calendar_creations (ip_hash, hour, count) VALUES ('x', ?1, 3)").bind(oldHour),
       env.DB.prepare("INSERT INTO throttle_salts (day, salt) VALUES (?1, 'old')").bind(oldDay),
     ]);
-    await worker.scheduled(createScheduledController({ scheduledTime: Date.now(), cron: "0 11 * * *" }), env);
+    // The clean-up runs once a day, at MAINTENANCE_HOUR Berlin time: the last one before now.
+    let at = Math.floor(Date.now() / 3600000) * 3600000;
+    while (berlinClock(new Date(at)).hour !== MAINTENANCE_HOUR) at -= 3600000;
+    await worker.scheduled(createScheduledController({ scheduledTime: at, cron: "0 * * * *" }), env);
     expect(await count("calendar_creations")).toBe(1);
     expect(await count("throttle_salts")).toBe(1);
     expect((await env.DB.prepare("SELECT hour FROM calendar_creations").first()).hour).not.toBe(oldHour);

@@ -1,19 +1,27 @@
 import { buildPushPayload } from "@block65/webcrypto-web-push";
+import { PUSH_BATCH_MAX } from "./limits.js";
 import { logError } from "./log.js";
 import { pushMessage } from "./push-messages.js";
 
 export const SYNC_STALE_DAYS = 14;
 export const SYNC_EXPIRE_DAYS = 60;
 
-export function berlinDateKey(now) {
+/** `{ dateKey: "YYYY-MM-DD", hour: 0-23 }` of `now` on the Berlin wall clock. */
+export function berlinClock(now) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
   }).formatToParts(now);
   const byType = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-  return `${byType.year}-${byType.month}-${byType.day}`;
+  return { dateKey: `${byType.year}-${byType.month}-${byType.day}`, hour: Number(byType.hour) };
+}
+
+export function berlinDateKey(now) {
+  return berlinClock(now).dateKey;
 }
 
 // Both sides are plain "YYYY-MM-DD" date keys (no time component), so this
@@ -75,19 +83,48 @@ export async function sendWebPush(env, subscription, notification) {
 }
 
 /**
- * Sends the countdown notification to every subscription whose calendar has
- * fresh handover data and that wasn't already notified for `slot`.
- * `send` is injectable so the cron logic is testable without a push service.
+ * Sends the countdown notification for `slot` to at most `limit`
+ * subscriptions that are due: not yet notified for `slot`, with handover
+ * data fresher than SYNC_STALE_DAYS. Longest-waiting first (never notified,
+ * then the oldest slot, then subscription order), so when there are more
+ * than `limit`, the ones left over (`deferred`) are next in line for the
+ * following run and nobody is starved. Subscriptions of calendars without
+ * a sync for SYNC_EXPIRE_DAYS are deleted (`expired`), as are those the push
+ * service reports gone. A failed send stays due: it is retried if a later
+ * run continues the slot (devices left over), else at the next slot.
+ *
+ * D1: two batches (each one query against the per-invocation limit), plus
+ * one fetch per send. `send` is injectable so this is testable without a
+ * push service.
  */
-export async function runCountdown(env, { now = new Date(), slot, send = sendWebPush } = {}) {
+export async function runCountdown(env, { now = new Date(), slot, send = sendWebPush, limit = PUSH_BATCH_MAX } = {}) {
+  const startedAt = Date.now();
   const today = berlinDateKey(now);
   const effectiveSlot = slot ?? today;
-  const { results } = await env.DB.prepare(
-    `SELECT s.id, s.calendar_id, s.subscription, s.last_notified_slot, s.lang, c.handovers, c.handovers_synced_at, c.created_at
-     FROM push_subscriptions s JOIN calendars c ON c.id = s.calendar_id`
-  ).all();
+  const daysAgo = (days) => new Date(now.getTime() - days * 86400000).toISOString();
+  const due = `FROM push_subscriptions s JOIN calendars c ON c.id = s.calendar_id
+     WHERE s.last_notified_slot IS NOT ?1 AND COALESCE(c.handovers_synced_at, c.created_at) >= ?2`;
+  const [expiredResult, countResult, pageResult] = await env.DB.batch([
+    env.DB.prepare(
+      `DELETE FROM push_subscriptions WHERE calendar_id IN
+         (SELECT id FROM calendars WHERE COALESCE(handovers_synced_at, created_at) < ?1)`
+    ).bind(daysAgo(SYNC_EXPIRE_DAYS)),
+    env.DB.prepare(`SELECT COUNT(*) AS n ${due}`).bind(effectiveSlot, daysAgo(SYNC_STALE_DAYS)),
+    env.DB.prepare(
+      `SELECT s.id, s.calendar_id, s.subscription, s.lang, c.handovers ${due}
+       ORDER BY s.last_notified_slot IS NOT NULL, s.last_notified_slot, s.rowid LIMIT ?3`
+    ).bind(effectiveSlot, daysAgo(SYNC_STALE_DAYS), limit),
+  ]);
+  const rows = pageResult.results;
 
-  const summary = { sent: 0, skipped: 0, removed: 0 };
+  const summary = {
+    sent: 0,
+    failed: 0,
+    gone: 0,
+    expired: expiredResult.meta.changes ?? 0,
+    deferred: countResult.results[0].n - rows.length,
+    durationMs: 0,
+  };
   const gone = [];
   const notified = [];
   // Many devices share a calendar and a language: build each payload once.
@@ -99,35 +136,25 @@ export async function runCountdown(env, { now = new Date(), slot, send = sendWeb
     }
     return notifications.get(cacheKey);
   };
-  for (const row of results) {
-    const reference = new Date(row.handovers_synced_at ?? row.created_at).getTime();
-    const ageDays = (now.getTime() - reference) / 86400000;
-    if (ageDays > SYNC_EXPIRE_DAYS) {
-      gone.push(row.id);
-      continue;
-    }
-    if (ageDays > SYNC_STALE_DAYS || row.last_notified_slot === effectiveSlot) {
-      summary.skipped++;
-      continue;
-    }
+  for (const row of rows) {
     const outcome = await send(env, JSON.parse(row.subscription), notificationFor(row));
-    if (outcome === "sent") {
-      notified.push(row.id);
-      summary.sent++;
-    } else if (outcome === "gone") {
-      gone.push(row.id);
-    } else {
-      summary.skipped++;
-    }
+    if (outcome === "sent") notified.push(row.id);
+    else if (outcome === "gone") gone.push(row.id);
+    else summary.failed++;
   }
+  summary.sent = notified.length;
+  summary.gone = gone.length;
 
-  const statements = [
-    ...notified.map((id) =>
-      env.DB.prepare("UPDATE push_subscriptions SET last_notified_slot = ?2 WHERE id = ?1").bind(id, effectiveSlot)
-    ),
-    ...gone.map((id) => env.DB.prepare("DELETE FROM push_subscriptions WHERE id = ?1").bind(id)),
-  ];
-  if (statements.length) await env.DB.batch(statements);
-  summary.removed = gone.length;
+  if (notified.length || gone.length) {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE push_subscriptions SET last_notified_slot = ?2 WHERE id IN (SELECT value FROM json_each(?1))"
+      ).bind(JSON.stringify(notified), effectiveSlot),
+      env.DB.prepare("DELETE FROM push_subscriptions WHERE id IN (SELECT value FROM json_each(?1))").bind(
+        JSON.stringify(gone)
+      ),
+    ]);
+  }
+  summary.durationMs = Date.now() - startedAt;
   return summary;
 }

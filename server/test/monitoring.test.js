@@ -13,6 +13,9 @@ const HOUR = 3600000;
 const MINUTE = 60000;
 const fixedNow = new Date("2026-05-10T11:00:00Z");
 
+// Each log line is one JSON object (src/log.js).
+const lines = (spy) => spy.mock.calls.map(([line]) => JSON.parse(line));
+
 async function meta() {
   const { results } = await env.DB.prepare("SELECT key, value FROM meta ORDER BY key").all();
   return Object.fromEntries(results.map((r) => [r.key, r.value]));
@@ -30,7 +33,7 @@ const okTask = (name) => ({ name, run: vi.fn(async () => {}) });
 describe("cron heartbeat", () => {
   it("records a successful run", async () => {
     const tasks = [okTask("a"), okTask("b")];
-    await runScheduled(env, { now: fixedNow, cron: "0 11 * * *" }, tasks);
+    await runScheduled(env, { now: fixedNow }, tasks);
     expect(tasks[0].run).toHaveBeenCalledOnce();
     expect(tasks[1].run).toHaveBeenCalledOnce();
     expect(await meta()).toEqual({
@@ -48,22 +51,24 @@ describe("cron heartbeat", () => {
       { name: "expiry", run: async () => { throw new Error("D1_ERROR: database is locked"); } },
       after,
     ];
-    await expect(runScheduled(env, { now: fixedNow, cron: "0 11 * * *" }, tasks)).rejects.toThrow(/expiry/);
+    await expect(runScheduled(env, { now: fixedNow }, tasks)).rejects.toThrow(/expiry/);
     expect(after.run).toHaveBeenCalledOnce();
     const m = await meta();
     expect(m["cron.lastRunOk"]).toBe("0");
     expect(m["cron.lastRunAt"]).toBe("2026-05-10T11:00:00.000Z");
     expect(m["cron.lastError"]).toBe("expiry: Error: D1_ERROR: database is locked");
-    expect(logged).toHaveBeenCalledWith("[apartogether] cron task failed: expiry", "Error: D1_ERROR: database is locked");
+    expect(lines(logged)).toEqual([
+      { level: "error", app: "apartogether", msg: "cron task failed: expiry", error: "Error: D1_ERROR: database is locked" },
+    ]);
   });
 
   it("a later successful run clears the failure, without duplicating rows (upsert)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = { name: "countdown", run: async () => { throw new Error("boom"); } };
-    await expect(runScheduled(env, { now: fixedNow, cron: "0 11 * * *" }, [failing])).rejects.toThrow();
+    await expect(runScheduled(env, { now: fixedNow }, [failing])).rejects.toThrow();
     const later = new Date(fixedNow.getTime() + 12 * HOUR);
-    await runScheduled(env, { now: later, cron: "0 23 * * *" }, [okTask("countdown")]);
-    await runScheduled(env, { now: later, cron: "0 23 * * *" }, [okTask("countdown")]);
+    await runScheduled(env, { now: later }, [okTask("countdown")]);
+    await runScheduled(env, { now: later }, [okTask("countdown")]);
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM meta").first()).n).toBe(3);
     expect(await meta()).toEqual({
       "cron.lastError": "",
@@ -88,7 +93,8 @@ describe("cron heartbeat", () => {
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
-    const controller = createScheduledController({ scheduledTime: fixedNow.getTime(), cron: "0 11 * * *" });
+    // 03:00 Berlin time: the daily clean-up (with the expiry) is due.
+    const controller = createScheduledController({ scheduledTime: Date.parse("2026-05-10T01:00:00Z"), cron: "0 * * * *" });
     await expect(worker.scheduled(controller, { ...env, DB: db })).rejects.toThrow();
     const m = await meta();
     expect(m["cron.lastRunOk"]).toBe("0");
@@ -96,17 +102,22 @@ describe("cron heartbeat", () => {
   });
 
   it("the real scheduled handler records success", async () => {
-    await worker.scheduled(createScheduledController({ scheduledTime: fixedNow.getTime(), cron: "0 23 * * *" }), env);
+    await worker.scheduled(createScheduledController({ scheduledTime: fixedNow.getTime() }), env);
     expect((await meta())["cron.lastRunOk"]).toBe("1");
   });
 
   it("logs and throws when the heartbeat itself can't be written", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const db = { batch: async () => { throw new Error("no such table: meta"); } , prepare: (sql) => env.DB.prepare(sql) };
-    await expect(runScheduled({ ...env, DB: db }, { now: fixedNow, cron: "0 11 * * *" }, [okTask("a")])).rejects.toThrow(
+    await expect(runScheduled({ ...env, DB: db }, { now: fixedNow }, [okTask("a")])).rejects.toThrow(
       "cron heartbeat write failed"
     );
-    expect(logged).toHaveBeenCalledWith("[apartogether] cron heartbeat write failed", "Error: no such table: meta");
+    expect(lines(logged)).toContainEqual({
+      level: "error",
+      app: "apartogether",
+      msg: "cron heartbeat write failed",
+      error: "Error: no such table: meta",
+    });
   });
 
   it("never logs push endpoints or key material", async () => {
@@ -119,7 +130,7 @@ describe("cron heartbeat", () => {
     await sendWebPush(env, { endpoint, keys: { p256dh, auth } }, { title: "t" });
     const text = JSON.stringify(logged.mock.calls);
     expect(logged).toHaveBeenCalled();
-    expect(text).toContain("[apartogether] push send failed");
+    expect(lines(logged)[0]).toMatchObject({ level: "error", app: "apartogether", msg: "push send failed" });
     expect(text).not.toContain("googleapis");
     expect(text).not.toContain("device-token");
     expect(text).not.toContain(p256dh);
@@ -133,7 +144,9 @@ describe("cron heartbeat", () => {
       { ...env, DB: { prepare() { throw new Error(`D1 failure for ${key}`); } } }
     );
     expect(res.status).toBe(500);
-    expect(logged).toHaveBeenCalledWith("[apartogether] unhandled error: GET /api/changes", "Error: D1 failure for <redacted>");
+    expect(lines(logged)).toEqual([
+      { level: "error", app: "apartogether", msg: "unhandled error: GET /api/changes", error: "Error: D1 failure for <redacted>" },
+    ]);
   });
 
   it("keeps lastError short and free of URLs and key-like tokens", () => {
@@ -158,11 +171,18 @@ describe("health", () => {
   });
 
   it("reports the last run after the cron ran", async () => {
-    await worker.scheduled(createScheduledController({ scheduledTime: Date.now() - 2 * HOUR, cron: "0 11 * * *" }), env);
+    await worker.scheduled(createScheduledController({ scheduledTime: Date.now() - 2 * HOUR }), env);
     const res = await api("GET", "/api/health");
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
-    expect(Object.keys(res.body.cron).sort()).toEqual(["ageHours", "lastRunAt", "lastRunOk"]);
+    expect(Object.keys(res.body.cron).sort()).toEqual([
+      "ageHours",
+      "lastPushDeferred",
+      "lastPushFailed",
+      "lastRunAt",
+      "lastRunOk",
+      "pushDeferredRuns",
+    ]);
     expect(res.body.cron.lastRunOk).toBe(true);
     expect(res.body.cron.ageHours).toBe(2);
   });
@@ -180,6 +200,9 @@ describe("health", () => {
       lastRunAt: new Date(fixedNow.getTime() - age).toISOString(),
       ageHours,
       lastRunOk: ok === "1",
+      lastPushFailed: 0,
+      lastPushDeferred: 0,
+      pushDeferredRuns: 0,
     });
     // Without strict the same state stays a plain 200 / ok:true.
     const relaxed = await healthStatus(env, { strict: false, now: fixedNow });
@@ -214,7 +237,7 @@ describe("health", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { writeKey, readKey } = await newCalendar();
     const failing = { name: "countdown", run: async () => { throw new Error(`secret ${writeKey}`); } };
-    await expect(runScheduled(env, { now: new Date(), cron: "0 11 * * *" }, [failing])).rejects.toThrow();
+    await expect(runScheduled(env, { now: new Date() }, [failing])).rejects.toThrow();
     const res = await api("GET", "/api/health?strict=1");
     expect(res.status).toBe(503);
     const text = JSON.stringify(res.body);

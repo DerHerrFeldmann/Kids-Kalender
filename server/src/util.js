@@ -1,7 +1,14 @@
+// Every API answer, errors and 404 included: never cached (they carry
+// calendar data or state that changes any moment), never MIME-sniffed.
 export function json(data, status, headers) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...headers },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      ...headers,
+    },
   });
 }
 

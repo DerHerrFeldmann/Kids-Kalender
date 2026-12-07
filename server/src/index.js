@@ -7,7 +7,7 @@ import {
   rotateKey,
   setHandovers,
 } from "./calendars.js";
-import { MAX_BODY_BYTES, MAX_CHANGES_PER_REQUEST, MAX_PUSH_SUBSCRIPTIONS_PER_CALENDAR } from "./limits.js";
+import { MAX_BODY_BYTES, MAX_CHANGES_PAGE, MAX_CHANGES_PER_REQUEST, MAX_PUSH_SUBSCRIPTIONS_PER_CALENDAR } from "./limits.js";
 import { healthStatus, runScheduled } from "./cron.js";
 import { logError } from "./log.js";
 import { countCreation } from "./throttle.js";
@@ -77,8 +77,17 @@ async function handleGetChanges(env, request, url) {
   const calendar = await requireCalendar(env, request);
   const sinceParam = url.searchParams.get("since") ?? "0";
   if (!/^\d{1,15}$/.test(sinceParam)) throw new HttpError(400, "invalid_since");
-  const { rev, items } = await listChanges(env, calendar.id, Number(sinceParam));
-  return { status: 200, body: { role: calendar.role, rev, items } };
+  // `limit` (optional, at least 1; larger values are capped at MAX_CHANGES_PAGE): page
+  // the answer (see listChanges). Without it the whole answer comes at once,
+  // as older clients expect.
+  const limitParam = url.searchParams.get("limit");
+  let limit = null;
+  if (limitParam !== null) {
+    if (!/^\d{1,15}$/.test(limitParam) || Number(limitParam) < 1) throw new HttpError(400, "invalid_limit");
+    limit = Math.min(Number(limitParam), MAX_CHANGES_PAGE);
+  }
+  const page = await listChanges(env, calendar.id, Number(sinceParam), limit);
+  return { status: 200, body: { role: calendar.role, ...page } };
 }
 
 function parseChanges(body) {
@@ -212,8 +221,9 @@ const ROUTES = {
   "POST /api/push/subscribe": handleSubscribePush,
   "POST /api/push/unsubscribe": handleUnsubscribePush,
   "POST /api/push/language": handlePushLanguage,
-  // Public and cheap (one primary-key read). ?strict=1 is for the uptime
-  // check (.github/workflows/health.yml): 503 when the cron is stale or failed.
+  // Public and cheap (one primary-key range read of a few meta rows).
+  // ?strict=1 is for the uptime check (.github/workflows/health.yml): 503
+  // when the cron is stale or failed, or push reminders keep backing up.
   "GET /api/health": (env, request, url) => healthStatus(env, { strict: url.searchParams.get("strict") === "1" }),
 };
 
@@ -226,7 +236,7 @@ export default {
     if (!handler) return json({ error: "not_found" }, 404, cors);
     try {
       const { status, body } = await handler(env, request, url);
-      return json(body, status, { ...cors, "Cache-Control": "no-store" });
+      return json(body, status, cors);
     } catch (err) {
       if (err instanceof HttpError) {
         return json({ error: err.code, ...err.extra }, err.status, { ...cors, ...err.headers });
@@ -237,6 +247,6 @@ export default {
   },
 
   async scheduled(event, env) {
-    await runScheduled(env, { now: new Date(event.scheduledTime ?? Date.now()), cron: event.cron });
+    await runScheduled(env, { now: new Date(event.scheduledTime ?? Date.now()) });
   },
 };
