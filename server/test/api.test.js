@@ -8,7 +8,7 @@ describe("routing, CORS and errors", () => {
   it("answers the health check", async () => {
     const res = await api("GET", "/api/health");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
+    expect(res.body).toEqual({ ok: true, cron: null });
   });
 
   it("returns 404 json for unknown routes and wrong methods", async () => {

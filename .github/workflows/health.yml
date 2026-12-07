@@ -1,0 +1,30 @@
+# Uptime check for Apartogether. Protects against silent failures nobody
+# would otherwise notice: the API worker being down, its cron (push
+# reminders, data cleanup) failing or not running for more than 26 hours
+# (GET /api/health?strict=1 answers 503 then), and the GitHub Pages app or
+# its service worker (sw.js) being unreachable. Any failure fails the job,
+# and GitHub emails the repository owner about the failed scheduled run.
+# Public URLs only, no secrets. (Pages/Jekyll does not publish dot-folders
+# like .github, so this file never ends up on the site.)
+name: Health check
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: API and cron heartbeat
+        run: curl -sS --max-time 20 --retry 2 --retry-delay 5 -f 'https://apartogether-api.markofeldmann-development.workers.dev/api/health?strict=1'
+
+      - name: Web app (GitHub Pages)
+        run: curl -sS --max-time 20 --retry 2 --retry-delay 5 -f -o /dev/null 'https://derherrfeldmann.github.io/Kids-Kalender/'
+
+      - name: Service worker
+        run: curl -sS --max-time 20 --retry 2 --retry-delay 5 -f -o /dev/null 'https://derherrfeldmann.github.io/Kids-Kalender/sw.js'

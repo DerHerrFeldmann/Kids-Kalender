@@ -30,3 +30,14 @@ export const CALENDAR_CREATIONS_PER_HOUR = 10;
 
 /** How long the throttle's salted IP hashes and daily salts are kept. */
 export const THROTTLE_RETENTION_DAYS = 2;
+
+// Monitoring (not abuse caps, but kept here so every tunable number has one home).
+
+/**
+ * GET /api/health?strict=1 answers 503 once the last cron run is older than
+ * this. The crons run every 12 hours, so 26 hours means one run was missed.
+ */
+export const CRON_STALE_HOURS = 26;
+
+/** Longest cron error text kept in the meta table (cron.lastError). */
+export const CRON_ERROR_MAX_LENGTH = 200;

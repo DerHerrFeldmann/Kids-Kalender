@@ -8,7 +8,8 @@ const API = "http://127.0.0.1:8787";
 test.use({ serviceWorkers: "block" });
 
 async function newDevice(browser, { url = "/" } = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  // Reduced motion: no sheet slide-up still running while a test measures or taps.
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", reducedMotion: "reduce" });
   await context.addInitScript((api) => {
     window.KK_API_BASE = api;
     navigator.share = async (data) => {
@@ -47,6 +48,13 @@ async function currentMonthDate(page, index = 8) {
 
 async function tapDay(page, date) {
   await page.locator(`.day-cell[data-date="${date}"]`).click({ force: true });
+}
+
+// Escape closes the sheet; wait until it is really gone before tapping the
+// grid behind it (the taps use force: true, so they wouldn't wait on their own).
+async function closeSheet(page) {
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 }
 
 const entry = (page, date) => page.evaluate((d) => state.entries[d] ?? null, date);
@@ -127,7 +135,7 @@ test.describe("Eltern-Link zurücksetzen", () => {
     );
     // A keeps working, with the new key persisted.
     expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem("kk.sync")).key)).toBe(params.get("k"));
-    await a.page.keyboard.press("Escape");
+    await closeSheet(a.page);
     const date2 = await currentMonthDate(a.page, 10);
     await tapDay(a.page, date2);
     await syncNow(a.page);
@@ -225,7 +233,7 @@ test.describe("Eltern-Link zurücksetzen", () => {
     await expect(a.page.locator("#readOnlyNote")).toHaveText("");
 
     // Syncing works with it: A edits, a phone joining with A's (new) parent link sees it.
-    await a.page.keyboard.press("Escape");
+    await closeSheet(a.page);
     const date2 = await currentMonthDate(a.page, 10);
     await tapDay(a.page, date2);
     await syncNow(a.page);
@@ -409,7 +417,7 @@ test.describe("API limits as the client sees them", () => {
         ? route.fulfill({ status: 413, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "application/json", body: '{"error":"calendar_full"}' })
         : route.continue()
     );
-    await page.keyboard.press("Escape");
+    await closeSheet(page);
     await tapDay(page, await currentMonthDate(page, 5));
     await syncNow(page);
     expect(await page.evaluate(() => syncEngine.status())).toEqual({ state: "error", error: 413 });

@@ -20,6 +20,13 @@ migrations_dir = "migrations"
 # headroom under the Workers Free plan's 5-cron-per-account cap.
 crons = ["0 23 * * *", "0 11 * * *"]
 
+# Workers Logs (dashboard: Workers > apartogether-api > Logs), included in the
+# Free plan (daily log cap, short retention). Sampling stays at the default
+# (head_sampling_rate = 1, i.e. every invocation). The worker's own errors are
+# prefixed "[apartogether]" and never contain keys, notes or push endpoints.
+[observability]
+enabled = true
+
 [vars]
 VAPID_SUBJECT = "https://apartogether.de"
 VAPID_PUBLIC_KEY = "BP1LSAYsFOHjHTaXt8IhM2HUUecMrYauH-7dgfwVn_RY5xhDiTrGB3c1q1jnFvd2tBTYP4lI-VrcShQN8m9Av48"

@@ -3,14 +3,14 @@ import {
   authenticate,
   createCalendar,
   deleteCalendar,
-  deleteExpiredCalendars,
   listChanges,
   rotateKey,
   setHandovers,
 } from "./calendars.js";
 import { MAX_BODY_BYTES, MAX_CHANGES_PER_REQUEST, MAX_PUSH_SUBSCRIPTIONS_PER_CALENDAR } from "./limits.js";
-import { runCountdown } from "./push.js";
-import { countCreation, purgeThrottle } from "./throttle.js";
+import { healthStatus, runScheduled } from "./cron.js";
+import { logError } from "./log.js";
+import { countCreation } from "./throttle.js";
 import { isValidSubscription, normalizeItemValue, normalizeLang, parseProposedKey, sanitizeHandovers } from "./validate.js";
 import { isWellFormedKey, json, sha256Hex } from "./util.js";
 
@@ -212,7 +212,9 @@ const ROUTES = {
   "POST /api/push/subscribe": handleSubscribePush,
   "POST /api/push/unsubscribe": handleUnsubscribePush,
   "POST /api/push/language": handlePushLanguage,
-  "GET /api/health": () => ({ status: 200, body: { ok: true } }),
+  // Public and cheap (one primary-key read). ?strict=1 is for the uptime
+  // check (.github/workflows/health.yml): 503 when the cron is stale or failed.
+  "GET /api/health": (env, request, url) => healthStatus(env, { strict: url.searchParams.get("strict") === "1" }),
 };
 
 export default {
@@ -229,18 +231,12 @@ export default {
       if (err instanceof HttpError) {
         return json({ error: err.code, ...err.extra }, err.status, { ...cors, ...err.headers });
       }
-      console.error("unhandled error", err);
+      logError(`unhandled error: ${request.method} ${url.pathname}`, err);
       return json({ error: "internal_error" }, 500, cors);
     }
   },
 
   async scheduled(event, env) {
-    // `event.cron` distinguishes the two daily crons so each gets its own
-    // notification slot instead of the second one being skipped as
-    // "already notified for that date".
-    const now = new Date(event.scheduledTime ?? Date.now());
-    await runCountdown(env, { now, slot: `${now.toISOString().slice(0, 10)}:${event.cron}` });
-    await deleteExpiredCalendars(env, now);
-    await purgeThrottle(env, now);
+    await runScheduled(env, { now: new Date(event.scheduledTime ?? Date.now()), cron: event.cron });
   },
 };

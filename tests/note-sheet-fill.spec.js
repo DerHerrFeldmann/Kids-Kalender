@@ -161,11 +161,15 @@ test.describe("320x568 with the keyboard up", () => {
       return Math.round(d.y + d.height);
     }).toBe(568);
 
-    // Closing removes the listeners and the variables.
+    // Closing removes the listeners and the variables. That happens in the
+    // dialog's "close" handler, and the close event is queued as a task
+    // after `open` already turned false -- so poll instead of reading once.
     await page.keyboard.press("Escape");
     await expect(page.locator("#noteDialog")).toHaveJSProperty("open", false);
-    expect(await page.evaluate(() => window.__vvListeners)).toBe(before);
-    expect(await page.evaluate(() => document.getElementById("noteDialog").style.getPropertyValue("--vvh"))).toBe("");
+    await expect.poll(() => page.evaluate(() => window.__vvListeners)).toBe(before);
+    await expect
+      .poll(() => page.evaluate(() => document.getElementById("noteDialog").style.getPropertyValue("--vvh")))
+      .toBe("");
   });
 
   test("without visualViewport the sheet still opens full height", async ({ page }) => {
@@ -201,6 +205,9 @@ test("maxlength is the server's 200 (one constant) and a counter shows from 160 
   // The counter describes the field (read out with it) and opens fresh.
   expect(await page.locator("#noteInput").getAttribute("aria-describedby")).toContain("noteCounter");
   await page.keyboard.press("Escape");
+  // Reopen only after the (asynchronous) close handler ran, or it would run
+  // against the reopened sheet.
+  await expect.poll(() => page.evaluate(() => stopNoteViewportTracking)).toBeNull();
   await openNote(page, 2026, 7, 21);
   await expect(counter).toBeHidden();
 });

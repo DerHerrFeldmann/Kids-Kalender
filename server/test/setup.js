@@ -11,5 +11,6 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM calendars"),
     env.DB.prepare("DELETE FROM calendar_creations"),
     env.DB.prepare("DELETE FROM throttle_salts"),
+    env.DB.prepare("DELETE FROM meta"),
   ]);
 });

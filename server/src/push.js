@@ -1,4 +1,5 @@
 import { buildPushPayload } from "@block65/webcrypto-web-push";
+import { logError } from "./log.js";
 import { pushMessage } from "./push-messages.js";
 
 export const SYNC_STALE_DAYS = 14;
@@ -67,7 +68,8 @@ export async function sendWebPush(env, subscription, notification) {
     if (res.status === 404 || res.status === 410) return "gone";
     return res.ok ? "sent" : "failed";
   } catch (err) {
-    console.error("push send failed", err);
+    // Never log the error object: it can carry the endpoint URL.
+    logError("push send failed", err);
     return "failed";
   }
 }

@@ -149,9 +149,11 @@ test.describe("action sheet", () => {
       await page.evaluate(() => openNoteDialog(new Date(2026, 7, 5)));
       await page.click("#noteDeleteBtn");
       await expect(page.locator("#confirmDialog")).toHaveClass(/action-sheet/);
-      const animations = await page.evaluate(() => document.getElementById("confirmDialog").getAnimations().length);
-      if (reducedMotion === "reduce") expect(animations).toBe(0);
-      else expect(animations).toBeGreaterThan(0);
+      // The declared animation, not getAnimations(): a 350ms slide-up can
+      // already be finished (and gone from getAnimations()) on a busy machine.
+      const animation = await page.evaluate(() => getComputedStyle(document.getElementById("confirmDialog")).animationName);
+      if (reducedMotion === "reduce") expect(animation).toBe("none");
+      else expect(animation).toBe("sheet-up");
       await settled(page, "#confirmDialog");
       const d = await box(page, "#confirmDialog");
       expect(Math.abs(d.y + d.height - 844)).toBeLessThan(1);
@@ -298,6 +300,8 @@ test.describe("note sheet", () => {
     await expect(page.locator("#noteDeleteBtn")).toBeHidden();
     await expect(page.locator("#noteDeleteGroup")).toBeHidden();
     await page.keyboard.press("Escape");
+    // The close handler runs on the (asynchronous) close event; reopen after it.
+    await expect.poll(() => page.evaluate(() => stopNoteViewportTracking)).toBeNull();
     await page.evaluate(() => openNoteDialog(new Date(2026, 7, 5)));
     await expect(page.locator("#noteDeleteBtn")).toBeVisible();
     await expect(page.locator("#noteDeleteBtn")).toHaveText("Notiz löschen");
