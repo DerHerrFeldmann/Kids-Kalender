@@ -42,9 +42,6 @@ function saveEntryState() {
   onLocalChange();
 }
 
-// Only these hold owner values ("mine"/"ex"/"p1"/"p2"); notes are free-form
-// user text and must not be run through the owner migration below.
-const OWNER_MAP_FIELDS = new Set(["entries", "splitOrder"]);
 
 // One-time migration from the original "mine"/"ex" naming to the neutral
 // "p1"/"p2" scheme, so a calendar already filled in before this rename
@@ -62,8 +59,9 @@ function migrateLegacyOwnerMap(map) {
   for (const [key, value] of Object.entries(map)) {
     const owner = migrateLegacyOwner(value);
     // Drop anything else (corrupt/hand-edited backup) instead of letting it
-    // reach classList.add later, where a stray space would throw and brick render().
-    if (VALID_OWNERS.has(owner)) {
+    // reach classList.add later, where a stray space would throw and brick
+    // render(), or the sync, where the server refuses an impossible day.
+    if (VALID_OWNERS.has(owner) && isValidDateKey(key)) {
       // defineProperty (not migrated[key] = owner) so a "__proto__" key from
       // an imported backup lands as a plain own property instead of invoking
       // the accessor and re-parenting `migrated` into an undeletable entry.
@@ -73,6 +71,18 @@ function migrateLegacyOwnerMap(map) {
   return migrated;
 }
 
+// Notes from localStorage or a backup: only real days, only text, within the
+// server's limit (see clampText); anything else is dropped like a bad owner.
+function sanitizeNotes(map) {
+  const notes = {};
+  for (const [key, value] of Object.entries(asPlainObjectOrFallback(map, {}))) {
+    if (!isValidDateKey(key) || typeof value !== "string") continue;
+    const note = clampText(value, SYNC_MAX_NOTE_LENGTH);
+    if (note) notes[key] = note;
+  }
+  return notes;
+}
+
 const LEGACY_SETTINGS_KEYS = {
   mineName: "p1Name",
   exName: "p2Name",
@@ -80,7 +90,9 @@ const LEGACY_SETTINGS_KEYS = {
   exColor: "p2Color",
 };
 
-const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
+// What CSS takes as a hex colour (and the server, server/src/validate.js):
+// 3, 4, 6 or 8 digits. The color well itself only ever gives #rrggbb.
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 const OTHER_OWNER_COLOR_KEY = { p1Color: "p2Color", p2Color: "p1Color" };
 
@@ -136,7 +148,11 @@ function sanitizeSettings(settings) {
   // as picking them live in the settings dialog -- resolve it the same way.
   settings.p2Color = resolveOwnerColorCollision(settings.p2Color, settings.p1Color);
   for (const key of ["p1Name", "p2Name"]) {
-    settings[key] = String(settings[key] ?? "").trim() || defaultName(key);
+    // Only text (or a number) counts: String() of an object from a
+    // hand-edited file can throw ({"toString": ""}) or read "[object Object]".
+    const value = settings[key];
+    const name = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+    settings[key] = name || defaultName(key);
   }
   return settings;
 }
@@ -158,10 +174,18 @@ function mergeLegacySettings(savedSettings) {
   sanitizeSettings(state.settings);
 }
 
+// Each stored map is cleaned on load like a restored backup. Only entries and
+// splitOrder hold owner values ("mine"/"ex"/"p1"/"p2"); notes are free-form
+// user text and must not be run through the owner migration.
+const LOAD_SANITIZERS = {
+  entries: migrateLegacyOwnerMap,
+  splitOrder: migrateLegacyOwnerMap,
+  notes: sanitizeNotes,
+};
+
 function loadState() {
   for (const [stateKey, storageKey] of Object.entries(JSON_FIELDS)) {
-    const loaded = loadJSON(storageKey, {});
-    state[stateKey] = OWNER_MAP_FIELDS.has(stateKey) ? migrateLegacyOwnerMap(loaded) : loaded;
+    state[stateKey] = LOAD_SANITIZERS[stateKey](loadJSON(storageKey, {}));
   }
   try {
     const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY));
@@ -231,12 +255,10 @@ function handleRestoreFile(event) {
     const prevSettings = state.settings;
 
     state.entries = migrateLegacyOwnerMap(data.entries || {});
-    // Unlike entries/splitOrder, notes aren't run through a migration map that
-    // implicitly drops non-object input, so a bogus type (e.g. a bare number
-    // or an array, which also passes typeof === "object") must be rejected
-    // here, or it lands in state.notes and JSON.stringify later drops every
-    // note written to it.
-    state.notes = asPlainObjectOrFallback(data.notes, {});
+    // A bogus notes type (a bare number, or an array, which also passes
+    // typeof === "object") ends up as no notes; so do impossible days and
+    // non-text values inside it.
+    state.notes = sanitizeNotes(data.notes);
     state.splitOrder = migrateLegacyOwnerMap(data.splitOrder || {});
     mergeLegacySettings(data.settings || {});
     // Undo records reference pre-restore values by key; replaying one now

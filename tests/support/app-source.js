@@ -20,3 +20,33 @@ function readAppSource() {
 }
 
 module.exports = { ROOT, appFiles, readAppSource };
+
+// Runs the given app scripts (in index.html order) in a fresh vm context with
+// just enough stubs for their top-level code, for Node-level tests of the pure
+// logic in them (no browser). Top-level const/let (e.g. `state`) are not
+// properties of the context; read them with `evaluate("state")`.
+function loadAppScripts(files, globals = {}) {
+  const vm = require("node:vm");
+  const context = {
+    console,
+    window: {},
+    navigator: {},
+    document: {
+      documentElement: { style: { setProperty() {} } },
+      querySelector: () => null,
+      getElementById: () => null,
+    },
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    KKSync: { createSyncEngine: () => ({}), DEFAULT_API_BASE: "" },
+    I18n: { t: (key) => key },
+    ...globals,
+  };
+  vm.createContext(context);
+  for (const file of files) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
+  }
+  return { context, evaluate: (code) => vm.runInContext(code, context) };
+}
+
+module.exports.loadAppScripts = loadAppScripts;

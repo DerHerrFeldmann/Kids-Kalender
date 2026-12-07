@@ -18,25 +18,33 @@ function isReadOnly() {
 }
 
 // The app's maps (entries/splitOrder/notes) reshaped as the sync items the
-// server stores: one item per day plus one for the settings.
+// server stores: one item per day plus one for the settings. Every item must
+// pass the server's validation (server/src/validate.js) unchanged: a refused
+// item fails the whole batch it is sent in, and a value the server would
+// still normalise differs from what this device keeps as synced.
 function syncSnapshot() {
   const items = {};
   const dates = new Set([...Object.keys(state.entries), ...Object.keys(state.notes)]);
   for (const date of dates) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (!isValidDateKey(date)) continue;
     const value = {};
     const owner = state.entries[date];
     if (VALID_OWNERS.has(owner)) value.o = owner;
     const split = state.splitOrder[date];
     if (value.o === "both" && (split === "p1" || split === "p2")) value.s = split;
     const note = state.notes[date];
-    if (typeof note === "string" && note.trim()) value.n = note.trim().slice(0, SYNC_MAX_NOTE_LENGTH);
+    if (typeof note === "string") {
+      const text = clampText(note, SYNC_MAX_NOTE_LENGTH);
+      if (text) value.n = text;
+    }
     if (value.o || value.n) items[`d:${date}`] = value;
   }
-  const { p1Name, p2Name, p1Color, p2Color } = state.settings;
+  // This is the boundary to the server: only valid values leave, whatever
+  // path filled state.settings (a copy, state itself stays as it is).
+  const { p1Name, p2Name, p1Color, p2Color } = sanitizeSettings({ ...state.settings });
   items.settings = {
-    p1Name: p1Name.trim().slice(0, SYNC_MAX_NAME_LENGTH),
-    p2Name: p2Name.trim().slice(0, SYNC_MAX_NAME_LENGTH),
+    p1Name: clampText(p1Name, SYNC_MAX_NAME_LENGTH),
+    p2Name: clampText(p2Name, SYNC_MAX_NAME_LENGTH),
     p1Color: p1Color.toLowerCase(),
     p2Color: p2Color.toLowerCase(),
   };
@@ -66,9 +74,8 @@ function syncApply(items, { replace = false, force = false } = {}) {
       }
       continue;
     }
-    const match = SYNC_DAY_KEY_RE.exec(key);
-    if (!match) continue;
-    const date = match[1];
+    const date = SYNC_DAY_KEY_RE.exec(key)?.[1];
+    if (!isValidDateKey(date)) continue;
     changedDays.add(date);
     delete state.entries[date];
     delete state.splitOrder[date];

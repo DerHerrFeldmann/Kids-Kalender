@@ -21,10 +21,12 @@ const POLL_INTERVAL_MS = 30000;
 const REQUEST_TIMEOUT_MS = 15000;
 
 class SyncError extends Error {
-  constructor(kind, status) {
+  // `detail`: the server's error body ({ error, index? }) when it sent one.
+  constructor(kind, status, detail = null) {
     super(kind);
     this.kind = kind;
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -58,6 +60,9 @@ function emptyConfig() {
     base: {},
     lastSyncAt: null,
     rejected: false,
+    // key -> stableStringify(value) of a change the server refused as
+    // invalid (see pushChunk); not sent again unless the value changes.
+    refused: {},
   };
 }
 
@@ -148,7 +153,7 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
       clearTimeout(timer);
     }
     if (res.status === 401) throw new SyncError("unauthorized", 401);
-    if (!res.ok) throw new SyncError("error", res.status);
+    if (!res.ok) throw new SyncError("error", res.status, await res.json().catch(() => null));
     try {
       return await res.json();
     } catch {
@@ -157,11 +162,17 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     }
   }
 
+  // A local value the server refused as invalid (see pushChunk).
+  function isRefused(cfg, snapshot, key) {
+    return cfg.refused[key] === stableStringify(snapshot[key] ?? null);
+  }
+
   function localChanges(cfg, snapshot) {
     const keys = new Set([...Object.keys(snapshot), ...Object.keys(cfg.base)]);
     const changes = [];
     for (const key of keys) {
       const value = snapshot[key] ?? null;
+      if (isRefused(cfg, snapshot, key)) continue;
       if (!sameValue(value, cfg.base[key])) {
         changes.push({ key, value, baseRev: cfg.revs[key] ?? 0 });
       }
@@ -175,10 +186,31 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     // Tombstone revisions are kept: re-creating a deleted day must be based
     // on the deletion's revision, or the server sees it as a conflict.
     cfg.revs[change.key] = rev;
+    delete cfg.refused[change.key];
   }
 
+  // The server refuses a whole chunk (400 invalid_change, naming the change
+  // by its index) for one change it considers invalid. Sent again on every
+  // run, that would fail every sync, and as the push comes before the pull,
+  // nothing would arrive any more either. So that change stays on this device
+  // only (cfg.refused) and the rest of the chunk is sent again without it.
   async function pushChunk(cfg, chunk, force) {
-    const res = await request("POST", "/api/changes", cfg.key, { changes: chunk, ...(force ? { force: true } : {}) });
+    let res;
+    for (;;) {
+      try {
+        res = await request("POST", "/api/changes", cfg.key, { changes: chunk, ...(force ? { force: true } : {}) });
+        break;
+      } catch (err) {
+        const index = err instanceof SyncError && err.detail?.error === "invalid_change" ? err.detail.index : undefined;
+        if (!Number.isInteger(index) || !chunk[index]) throw err;
+        // No key or value in the log: both are the family's data.
+        console.warn("sync: the server refused a change; it stays on this device only");
+        cfg.refused[chunk[index].key] = stableStringify(chunk[index].value);
+        saveIfCurrent(cfg);
+        chunk = chunk.filter((_, i) => i !== index);
+        if (chunk.length === 0) return [];
+      }
+    }
     const applied = new Set(res.applied);
     for (const change of chunk) if (applied.has(change.key)) recordApplied(cfg, change, res.rev);
     saveIfCurrent(cfg);
@@ -220,8 +252,11 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     // (a failed or unresolved push). It must stay untouched here, revision
     // included: its stale baseRev is exactly what lets the next push notice
     // that somebody else changed the same day in the meantime.
-    const settled = res.items.filter((item) => sameValue(snapshot[item.key], cfg.base[item.key]));
-    const fresh = settled.filter((item) => !sameValue(item.value, cfg.base[item.key]));
+    // A local value the server refused can never be sent: the server's
+    // version replaces it rather than staying held back behind it.
+    const refused = (item) => isRefused(cfg, snapshot, item.key);
+    const settled = res.items.filter((item) => refused(item) || sameValue(snapshot[item.key], cfg.base[item.key]));
+    const fresh = settled.filter((item) => refused(item) || !sameValue(item.value, cfg.base[item.key]));
     if (fresh.length && adapter.apply(fresh, { replace: false }) === false) return false;
     for (const item of settled) recordApplied(cfg, item, item.rev);
     // Only advance past revisions we've fully processed: with an unsent
@@ -246,8 +281,21 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
       return;
     }
     try {
-      if (cfg.role !== "read") await push(cfg);
+      // A push the server turned down (4xx other than 401: calendar full,
+      // body too large ...) must not keep the other parent's changes out:
+      // pull anyway, then report it. The edits stay unsent for the next run.
+      let pushFailure = null;
+      if (cfg.role !== "read") {
+        try {
+          await push(cfg);
+        } catch (err) {
+          const pushRejected = err instanceof SyncError && err.kind === "error" && err.status >= 400 && err.status < 500;
+          if (!pushRejected) throw err;
+          pushFailure = err;
+        }
+      }
       await pull(cfg);
+      if (pushFailure) throw pushFailure;
       setStatus("idle");
     } catch (err) {
       // The key changed while this run was waiting (link reset on this

@@ -15,7 +15,8 @@ export const MAX_HANDOVERS = 90;
 
 const DAY_KEY_RE = /^d:(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
+// CSS hex colours only: 3, 4, 6 or 8 digits (the app's color well gives #rrggbb).
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const OWNERS = new Set(["p1", "p2", "both"]);
 const SPLIT_ORDERS = new Set(["p1", "p2"]);
 
@@ -23,6 +24,20 @@ export function isValidDateString(text) {
   if (typeof text !== "string" || !DATE_RE.test(text)) return false;
   const date = new Date(`${text}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
+/**
+ * Trimmed, at most `max` UTF-16 units, cut between characters (never inside
+ * an emoji's surrogate pair) and without a space left at the cut. The same
+ * rule as the app's clampText() (webapp/app-model.js).
+ */
+export function clampText(text, max) {
+  let out = "";
+  for (const char of text.trim()) {
+    if (out.length + char.length > max) break;
+    out += char;
+  }
+  return out.trimEnd();
 }
 
 function isPlainObject(value) {
@@ -97,11 +112,10 @@ export function sanitizeHandovers(handovers) {
         h.toOwnerName.trim().length > 0
     )
     .slice(0, MAX_HANDOVERS)
-    .map((h) => ({
-      date: h.date,
-      toOwnerName: h.toOwnerName.trim().slice(0, MAX_NAME_LENGTH),
-      ...(typeof h.note === "string" && h.note.trim() ? { note: h.note.trim().slice(0, MAX_NOTE_LENGTH) } : {}),
-    }))
+    .map((h) => {
+      const note = typeof h.note === "string" ? clampText(h.note, MAX_NOTE_LENGTH) : "";
+      return { date: h.date, toOwnerName: clampText(h.toOwnerName, MAX_NAME_LENGTH), ...(note ? { note } : {}) };
+    })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 

@@ -8,7 +8,7 @@ function singleLine(text) {
 
 /** The note field's text as stored: LF line breaks, trimmed, within the server's limit. */
 function normalizeNote(text) {
-  return text.replace(/\r\n?/g, "\n").trim().slice(0, SYNC_MAX_NOTE_LENGTH);
+  return clampText(text.replace(/\r\n?/g, "\n"), SYNC_MAX_NOTE_LENGTH);
 }
 
 function updateNoteCounter() {

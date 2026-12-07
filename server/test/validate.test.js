@@ -125,8 +125,16 @@ describe("normalizeItemValue (settings)", () => {
     [{ p2Color: "red" }],
     [{ p1Color: 123 }],
     [{ p1Color: undefined }],
+    // Only 3, 4, 6 or 8 hex digits are CSS colours; 5 and 7 are not.
+    [{ p1Color: "#12345" }],
+    [{ p2Color: "#1234567" }],
+    [{ p1Color: "#123456789" }],
   ])("rejects %j", (patch) => {
     expect(normalizeItemValue("settings", { ...valid, ...patch })).toBeUndefined();
+  });
+
+  it.each(["#abc", "#abcd", "#aabbcc", "#aabbccdd"])("accepts the CSS hex colour %s", (color) => {
+    expect(normalizeItemValue("settings", { ...valid, p2Color: color })?.p2Color).toBe(color);
   });
 
   it("rejects non-objects", () => {
@@ -157,6 +165,14 @@ describe("sanitizeHandovers", () => {
       { date: "2026-06-07", toOwnerName: "n".repeat(20) },
       { date: "2026-06-10", toOwnerName: "Mama", note: "Tasche" },
     ]);
+  });
+
+  it("truncates without splitting an emoji or leaving a trailing space", () => {
+    const [out] = sanitizeHandovers([
+      { date: "2026-06-01", toOwnerName: `${"a".repeat(19)}😀`, note: `${"n".repeat(198)} 😀` },
+    ]);
+    expect(out.toOwnerName).toBe("a".repeat(19));
+    expect(out.note).toBe("n".repeat(198));
   });
 
   it("caps the list length", () => {

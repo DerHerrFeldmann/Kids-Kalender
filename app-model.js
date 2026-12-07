@@ -184,6 +184,30 @@ function parseDateKey(key) {
   return new Date(y, m - 1, d);
 }
 
+// A day key that names a real calendar day ("2026-02-31" does not) in a sane
+// range. The server refuses impossible days, and with them the whole batch of
+// changes they travel in, so keys from storage or a backup are checked here.
+const MIN_DATE_KEY_YEAR = 1970;
+const MAX_DATE_KEY_YEAR = 2100;
+
+function isValidDateKey(key) {
+  if (typeof key !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const year = Number(key.slice(0, 4));
+  return year >= MIN_DATE_KEY_YEAR && year <= MAX_DATE_KEY_YEAR && dateKey(parseDateKey(key)) === key;
+}
+
+// Text as the server stores it: trimmed, at most `max` UTF-16 units (what the
+// server and the fields' maxlength count), cut between characters, never
+// inside an emoji's surrogate pair, and without a space left at the cut.
+function clampText(text, max) {
+  let out = "";
+  for (const char of text.trim()) {
+    if (out.length + char.length > max) break;
+    out += char;
+  }
+  return out.trimEnd();
+}
+
 function mondayIndex(date) {
   return (date.getDay() + 6) % 7; // Monday = 0 ... Sunday = 6
 }

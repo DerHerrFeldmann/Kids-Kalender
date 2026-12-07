@@ -101,9 +101,37 @@
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Controls and the calendar chrome are not text to copy: a long press on a
+   day opens its note, and must neither select the day number nor pop the
+   iOS callout. Content (a note being read, the privacy sheet, an alert's
+   message) stays selectable, see the user-select: text rule below. */
+.app,
+dialog,
+button,
+[role="button"],
+label,
+.sheet-nav,
+.group-header {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+#noteReadText,
+#privacyDialog .sheet-body,
+.alert .dialog-head p:not(.dialog-detail),
+.alert .dialog-message {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* The page behind a modal dialog stays put (iOS scrolls it through the
+   backdrop otherwise); the dialogs' own scrolling doesn't chain to it. */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 /* Form controls take the page's system font instead of the UA's. */
@@ -119,6 +147,14 @@ textarea {
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
+}
+
+/* iOS zooms the page into a text field under 16px (and stays zoomed); 1rem
+   follows Dynamic Type and drops below that at the smaller text sizes. */
+input:not([type="color"], [type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+textarea,
+select {
+  font-size: max(16px, 1rem);
 }
 
 html, body {
@@ -979,6 +1015,7 @@ dialog::backdrop {
   width: min(270px, calc(100vw - 2 * var(--space-4)));
   max-height: calc(100dvh - 2 * var(--space-4));
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: var(--radius-md);
   background: var(--card-bg);
 }
@@ -1047,6 +1084,7 @@ dialog::backdrop {
   padding: 0 var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
   background: transparent;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .action-sheet .dialog-form {
@@ -1403,7 +1441,8 @@ dialog::backdrop {
   border-radius: 0;
   background: transparent;
   font-family: inherit;
-  font-size: var(--font-md);
+  /* Never under 16px: iOS zooms into a smaller field (see above). */
+  font-size: max(16px, var(--font-md));
 }
 
 .sheet .row input:focus-visible {
@@ -1597,6 +1636,26 @@ body.a11y-aids {
 
 body.a11y-aids .day-cell {
   border-width: 1px;
+}
+
+/* "Transparenz reduzieren": the toolbar (no blur) and the dialog backdrop
+   turn solid, so no days show through either. */
+@media (prefers-reduced-transparency: reduce) {
+  .brush-bar {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  dialog::backdrop {
+    background: #3a3a3c;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  dialog::backdrop {
+    background: #000000;
+  }
 }
 
 /* "Bewegung reduzieren": the month slide is skipped in app-gestures.js
