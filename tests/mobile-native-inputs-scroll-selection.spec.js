@@ -11,6 +11,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
+const { afterFrames } = require("./support/page-probes");
+const { closeDialogAndSettle } = require("./support/dialogs");
 
 test.use({ serviceWorkers: "block" });
 
@@ -61,8 +63,9 @@ test.describe("scroll lock behind dialogs", () => {
     await page.mouse.wheel(0, 400);
     await page.keyboard.press("PageDown");
     await page.keyboard.press("End");
-    // Give a (wrongly) scrolling page time to move.
-    await page.waitForTimeout(300);
+    // Give a (wrongly) scrolling page time to move: smooth scrolling runs
+    // over frames, ~20 of them cover its animation.
+    await afterFrames(page, 20);
     expect(await scrollTop(page)).toBe(0);
 
     await page.keyboard.press("Escape");
@@ -82,8 +85,8 @@ test.describe("scroll lock behind dialogs", () => {
     await page.evaluate(() => document.getElementById("settingsBtn").click());
     await page.waitForSelector("#settingsDialog[open]");
     expect(await scrollTop(page)).toBe(before);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("#settingsDialog:not([open])", { state: "attached" });
+    // The scroll lock is released in the dialog's close handler.
+    await closeDialogAndSettle(page, "#settingsDialog", () => page.keyboard.press("Escape"));
     expect(await scrollTop(page)).toBe(before);
   });
 

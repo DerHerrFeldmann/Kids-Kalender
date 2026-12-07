@@ -22,7 +22,7 @@
  *   handover/undo button) should be touched; the untouched cell's original
  *   node must remain connected (isConnected === true).
  */
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
 
 // The app registers a service worker whose controllerchange handler
@@ -52,8 +52,9 @@ test("tapping a day cell does not rebuild the entire grid", async ({ page }) => 
   // Tap a *different* cell (a normal, quick click -> applyBrush -> render()).
   await page.click(`#dayGrid .day-cell[data-date="${tappedDate}"]`);
 
-  // Give any (non-existent, in the buggy path synchronous) async work a tick.
-  await page.waitForTimeout(50);
+  // Wait for the tap's own effect (the day got an owner) before judging
+  // what it did to the rest of the grid.
+  await expect.poll(() => page.evaluate((d) => state.entries[d] ?? null, tappedDate)).not.toBeNull();
 
   const survived = await page.evaluate(() => {
     const ref = window.__untouchedCellRef;

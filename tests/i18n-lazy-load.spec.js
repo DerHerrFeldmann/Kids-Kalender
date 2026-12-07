@@ -6,6 +6,7 @@
 // nothing.
 const path = require("path");
 const { test, expect } = require("@playwright/test");
+const { afterPageTimers } = require("./support/page-probes");
 
 const ROOT = path.join(__dirname, "..");
 const dict = (code) => require(path.join(ROOT, "locales", `${code}.js`)).dict;
@@ -126,8 +127,13 @@ test("a dictionary that can't be loaded changes nothing: language, stored choice
   await openPicker(page);
   const ok = await page.evaluate(() => I18n.setLanguage("fr"));
   expect(ok).toBe(false);
+  const failed = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/locales/fr.js"));
   await page.click('#languageList [data-lang="fr"]');
-  await page.waitForTimeout(200);
+  // The pick's load attempt failed and its error handler (which removes the
+  // script tag) ran; then let the promise chain settle before judging.
+  await failed;
+  await expect(page.locator('script[src="locales/fr.js"]')).toHaveCount(0);
+  await afterPageTimers(page, 0);
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(page.locator("#todayBtn")).toHaveText(dict("de")["nav.today"]);
   await expect(page.locator('#languageList [data-lang="auto"]')).toHaveAttribute("aria-checked", "true");

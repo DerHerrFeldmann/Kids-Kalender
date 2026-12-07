@@ -28,6 +28,7 @@
 // the day has a note, so the "no note" assertion fails.
 const { test, expect } = require("@playwright/test");
 const assert = require("node:assert");
+const { closeDialogAndSettle } = require("./support/dialogs");
 
 // The app registers a service worker whose controllerchange handler
 // triggers a page reload on a fresh/incognito context; that's irrelevant to
@@ -53,33 +54,17 @@ test("note-less day does not offer 'Notiz löschen', noted day does", async ({ p
   const noteLessKey = await noteLessCell.getAttribute("data-date");
   assert.notStrictEqual(notedKey, noteLessKey, "precondition: need two distinct days");
 
-  const longPress = async (cellHandle) => {
-    // The grid is rebuilt (innerHTML wiped and repopulated) every time
-    // closeNoteDialog() -> render() runs, including on a plain cancel. That
-    // rebuild is async relative to the "close" event we just waited on, so
-    // querying boundingBox() immediately after can land in the brief window
-    // where the previous cell nodes have been removed but the new ones
-    // aren't attached yet. Wait for the cell to be genuinely visible again
-    // first so this doesn't flake.
-    await cellHandle.waitFor({ state: "visible", timeout: 5000 });
-    // The rebuild can still detach the node between waitFor() and here, in
-    // which case boundingBox() is null: retry until the new cell is laid out.
-    let box = null;
-    for (let attempt = 0; attempt < 100 && !box; attempt++) {
-      box = await cellHandle.boundingBox();
-      if (!box) await page.waitForTimeout(50);
-    }
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    await page.mouse.move(cx, cy);
+  const longPress = async (cell) => {
+    // Every close of the dialog re-renders the grid (closeNoteDialog() ->
+    // render(), which also cancels a pending long-press); the callers below
+    // wait for that close handler to have run (closeDialogAndSettle), so the
+    // cell found here stays put during the press.
+    await expect(cell).toBeVisible();
+    const box = await cell.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    // Poll instead of a single fixed sleep so this doesn't flake under a
-    // slow/loaded dev server: keep waiting (well past the 500ms long-press
-    // threshold) until the dialog actually reports open.
-    await page.waitForFunction(() => document.getElementById("noteDialog").open, null, {
-      timeout: 5000,
-      polling: 50,
-    });
+    // Hold until the long-press actually opened the dialog, however slow.
+    await expect(page.locator("#noteDialog")).toHaveJSProperty("open", true);
     await page.mouse.up();
   };
 
@@ -87,20 +72,10 @@ test("note-less day does not offer 'Notiz löschen', noted day does", async ({ p
   // type -> Speichern flow, exactly like a real user would.
   await longPress(notedCell);
   await page.fill("#noteInput", "Kinderarzt 15 Uhr");
-  await page.click("#noteDialog button[value='save']");
-  // Wait on the actual persisted side effect rather than dialog.open: the
-  // native <dialog> sets .open = false synchronously on close(), but fires
-  // the "close" event (which runs closeNoteDialog()/saveJSON()) as a
-  // separately queued task, so polling .open alone can race ahead of the
-  // save actually landing in localStorage.
-  await page.waitForFunction(
-    (key) => {
-      const raw = localStorage.getItem("kk.notes");
-      return raw !== null && JSON.parse(raw)[key] !== undefined;
-    },
-    notedKey,
-    { timeout: 5000 }
-  );
+  // The native <dialog> sets .open = false synchronously on close(), but
+  // fires the "close" event (which runs closeNoteDialog()/saveJSON()/render())
+  // as a separately queued task: wait for that handler, not for .open.
+  await closeDialogAndSettle(page, "#noteDialog", () => page.click("#noteDialog button[value='save']"));
 
   // Sanity check the seed actually landed, and that the second day is
   // genuinely note-less before we assert anything about it.
@@ -122,24 +97,20 @@ test("note-less day does not offer 'Notiz löschen', noted day does", async ({ p
     page.locator("#noteDeleteBtn"),
     "the day with an existing note should still offer 'Notiz löschen'"
   ).toBeVisible();
-  await page.click("#noteDialog button[value='cancel']");
-  await page.waitForFunction(() => !document.getElementById("noteDialog").open, null, { timeout: 5000 });
+  await closeDialogAndSettle(page, "#noteDialog", () => page.click("#noteDialog button[value='cancel']"));
 
   // Open the note-less day: the delete button must NOT be offered, since
   // there is nothing to delete and confirming its removal is meaningless.
   await longPress(noteLessCell);
-  const noteInputValue = await page.inputValue("#noteInput");
-  assert.strictEqual(noteInputValue, "", "precondition failed: the note-less day's input should start empty");
+  await expect(page.locator("#noteInput"), "precondition failed: the note-less day's input should start empty").toHaveValue("");
 
   const deleteBtn = page.locator("#noteDeleteBtn");
-  const isHiddenAttr = await deleteBtn.evaluate((el) => el.hidden);
-  assert.strictEqual(
-    isHiddenAttr,
-    true,
+  await expect(
+    deleteBtn,
     "expected 'Notiz löschen' to be hidden on a day with no note (nothing exists to delete), " +
       "but the button is present and unhidden — offering, and letting the user confirm, a " +
       "deletion of a note that was never created"
-  );
+  ).toHaveJSProperty("hidden", true);
   await expect(
     deleteBtn,
     "'Notiz löschen' must not be visible on a day with no note"

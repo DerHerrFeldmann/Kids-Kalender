@@ -2,7 +2,14 @@
 // two parents' phones and a child's phone, talking to the real worker.
 const { test, expect } = require("@playwright/test");
 
-const API = "http://127.0.0.1:8787";
+const { API_BASE: API } = require("./support/env");
+const { afterPageTimers, spyOnFetch, fetchedUrls } = require("./support/page-probes");
+const { closeDialogAndSettle } = require("./support/dialogs");
+
+// The app's own delays (app-push.js, sync.js, app-grid.js).
+const PUSH_SYNC_DEBOUNCE_MS = 1500;
+const SCHEDULE_DELAY_MS = 800;
+const LONG_PRESS_MS = 500;
 
 async function newDevice(browser, { url = "/", beforeGoto } = {}) {
   // No service worker: on a first visit it would install and reload the page
@@ -75,12 +82,12 @@ async function entry(page, date) {
 test.describe("without an online calendar", () => {
   test("makes no network requests to the API and shows the setup option", async ({ browser }) => {
     const { context, page } = await newDevice(browser);
-    const requests = [];
-    page.on("request", (r) => requests.push(r.url()));
+    await spyOnFetch(page);
     const date = await currentMonthDate(page);
     await tapDay(page, date);
-    await page.waitForTimeout(1200);
-    expect(requests.filter((u) => u.startsWith(API))).toEqual([]);
+    // Past both the sync and the reminder-upload debounce an edit would start.
+    await afterPageTimers(page, Math.max(SCHEDULE_DELAY_MS, PUSH_SYNC_DEBOUNCE_MS));
+    expect((await fetchedUrls(page)).filter((u) => u.startsWith(API))).toEqual([]);
     await page.click("#settingsBtn");
     await expect(page.locator("#syncCreateBtn")).toBeVisible();
     await expect(page.locator("#syncParentActions")).toBeHidden();
@@ -100,7 +107,9 @@ test.describe("without an online calendar", () => {
     await expect(toggle).toHaveAccessibleDescription(/gemeinsamen Kalender/);
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click({ force: true });
-    await page.waitForTimeout(300);
+    // A native dialog would be raised (and recorded) before click() returns;
+    // no in-app alert either.
+    await expect(page.locator("#infoDialog")).toHaveJSProperty("open", false);
     expect(dialogs).toEqual([]);
     await context.close();
   });
@@ -180,8 +189,8 @@ test.describe("opening a link", () => {
     await b.page.goto(link, { waitUntil: "load" });
     await b.page.waitForSelector("#confirmDialog[open]");
     await expect(b.page.locator("#confirmDialogText")).toContainText("ersetzt");
-    await b.page.click('#confirmDialog button[value="decline"]');
-    await b.page.waitForSelector("#confirmDialog:not([open])", { state: "attached" });
+    // The answer is acted on in the dialog's close handler: wait for it.
+    await closeDialogAndSettle(b.page, "#confirmDialog", () => b.page.click('#confirmDialog button[value="decline"]'));
     expect(await b.page.evaluate(() => syncEngine.isEnabled())).toBe(false);
     expect(await entry(b.page, date)).toBe("p1");
     await a.context.close();
@@ -428,8 +437,8 @@ test.describe("child's phone (read-only link)", () => {
 
     const empty = await currentMonthDate(kid.page, 22);
     await kid.page.locator(`.day-cell[data-date="${empty}"]`).dispatchEvent("pointerdown", { isPrimary: true });
-    await kid.page.waitForTimeout(700);
-    await expect(kid.page.locator("#noteDialog")).not.toHaveAttribute("open", "");
+    await afterPageTimers(kid.page, LONG_PRESS_MS);
+    await expect(kid.page.locator("#noteDialog")).toHaveJSProperty("open", false);
     await parent.context.close();
     await kid.context.close();
   });
@@ -521,8 +530,7 @@ test.describe("leaving", () => {
     await createOnlineCalendar(page);
     await page.click("#syncLeaveBtn");
     await page.waitForSelector("#confirmDialog[open]");
-    await page.click('#confirmDialog button[value="decline"]');
-    await page.waitForSelector("#confirmDialog:not([open])", { state: "attached" });
+    await closeDialogAndSettle(page, "#confirmDialog", () => page.click('#confirmDialog button[value="decline"]'));
     expect(await page.evaluate(() => syncEngine.isEnabled())).toBe(true);
     await context.close();
   });
@@ -565,11 +573,10 @@ test.describe("reminders", () => {
     const kid = await newDevice(browser, { url: await shareLink(parent.page, "kids") });
     await kid.page.waitForFunction(() => syncEngine.lastSyncAt());
     await kid.page.evaluate(() => localStorage.setItem("kk.push.enabled.v2", "1"));
-    const requests = [];
-    kid.page.on("request", (r) => requests.push(r.url()));
+    await spyOnFetch(kid.page);
     await kid.page.evaluate(() => syncPushHandoversDebounced());
-    await kid.page.waitForTimeout(2000);
-    expect(requests.filter((u) => u.endsWith("/api/handovers"))).toEqual([]);
+    await afterPageTimers(kid.page, PUSH_SYNC_DEBOUNCE_MS);
+    expect((await fetchedUrls(kid.page)).filter((u) => u.endsWith("/api/handovers"))).toEqual([]);
     await parent.context.close();
     await kid.context.close();
   });

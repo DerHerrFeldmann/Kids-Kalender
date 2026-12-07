@@ -1,6 +1,7 @@
 // The dialog system: centred alerts (confirm, import, conflict, info), action
 // sheets from the bottom (share, note delete, trennen) and the note sheet.
 const { test, expect } = require("@playwright/test");
+const { closeDialogAndSettle } = require("./support/dialogs");
 
 test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
@@ -39,7 +40,7 @@ const contrast = (a, b) => {
 };
 
 test.describe("alert", () => {
-  test("270px wide, centred, bold centred title, hairline above side-by-side buttons", async ({ page }) => {
+  test("270px wide, centred, bold centred title, hairline above side-by-side buttons", { tag: "@ios" }, async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
       window.__p = askConfirm({ title: "Kalender öffnen?", text: "Wird ersetzt.", accept: "Öffnen", danger: true });
@@ -110,7 +111,7 @@ test.describe("alert", () => {
     expect(list).toBe("left");
   });
 
-  test("askInfo: one full-width OK button, Enter-free and Escape closes", async ({ page }) => {
+  test("askInfo: one full-width OK button, Enter-free and Escape closes", { tag: "@ios" }, async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
       window.__p = askInfo({ title: "Link ungültig", text: "Lass dir einen neuen Link schicken." });
@@ -143,7 +144,7 @@ test.describe("alert", () => {
 
 test.describe("action sheet", () => {
   for (const reducedMotion of ["no-preference", "reduce"]) {
-    test(`anchored at the bottom, Abbrechen separate and last (${reducedMotion})`, async ({ page }) => {
+    test(`anchored at the bottom, Abbrechen separate and last (${reducedMotion})`, { tag: "@ios" }, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       await open(page, { notes: { "2026-08-05": "Zahnarzt" } });
       await page.evaluate(() => openNoteDialog(new Date(2026, 7, 5)));
@@ -169,7 +170,7 @@ test.describe("action sheet", () => {
     });
   }
 
-  test("Escape and a backdrop tap cancel", async ({ page }) => {
+  test("Escape and a backdrop tap cancel", { tag: "@ios" }, async ({ page }) => {
     await open(page);
     for (const how of ["escape", "backdrop"]) {
       await page.evaluate(() => {
@@ -216,7 +217,7 @@ test.describe("share", () => {
     });
   }
 
-  test("an offline parent chooses in an action sheet", async ({ page }) => {
+  test("an offline parent chooses in an action sheet", { tag: "@ios" }, async ({ page }) => {
     await open(page);
     await stubShare(page);
     await page.click("#shareBtn");
@@ -233,12 +234,12 @@ test.describe("share", () => {
     expect((await page.evaluate(() => window.__shared)).files[0]).toMatch(/\.png$/);
   });
 
-  test("Abbrechen shares nothing", async ({ page }) => {
+  test("Abbrechen shares nothing", { tag: "@ios" }, async ({ page }) => {
     await open(page);
     await stubShare(page);
     await page.click("#shareBtn");
-    await page.click('#shareDialog button[value="cancel"]');
-    await page.waitForTimeout(300);
+    // Sharing would start in the dialog's close handler: wait for it to run.
+    await closeDialogAndSettle(page, "#shareDialog", () => page.click('#shareDialog button[value="cancel"]'));
     expect(await page.evaluate(() => window.__shared)).toBeNull();
   });
 
@@ -260,11 +261,11 @@ test.describe("share", () => {
 });
 
 test.describe("note sheet", () => {
-  test("nav bar: Abbrechen left, the date centred, Sichern right and first submit", async ({ page }) => {
+  test("nav bar: Abbrechen left, the date centred, Sichern right and first submit", { tag: "@ios" }, async ({ page }) => {
     await open(page);
     await page.evaluate(() => openNoteDialog(new Date(2026, 11, 12)));
     await settled(page, "#noteDialog");
-    await expect(page.locator("#noteDialogTitle")).toHaveText("Sa., 12. Dez.");
+    await expect(page.locator("#noteDialogTitle")).toHaveText(/^Sa\.,? 12\. Dez\.$/); // WebKit's ICU drops the comma
     const cancel = await box(page, '#noteDialog button[value="cancel"]');
     const title = await box(page, "#noteDialogTitle");
     const save = await box(page, '#noteDialog button[value="save"]');
@@ -294,7 +295,7 @@ test.describe("note sheet", () => {
     await expect.poll(() => page.evaluate(() => state.notes["2026-08-20"])).toBe("Zoo\nEis");
   });
 
-  test("the red delete row only shows with a note", async ({ page }) => {
+  test("the red delete row only shows with a note", { tag: "@ios" }, async ({ page }) => {
     await open(page, { notes: { "2026-08-05": "Zahnarzt" } });
     await page.evaluate(() => openNoteDialog(new Date(2026, 7, 6)));
     await expect(page.locator("#noteDeleteBtn")).toBeHidden();
@@ -307,7 +308,7 @@ test.describe("note sheet", () => {
     await expect(page.locator("#noteDeleteBtn")).toHaveText("Notiz löschen");
   });
 
-  test("a kid reads the note as plain text with only 'Fertig'", async ({ page }) => {
+  test("a kid reads the note as plain text with only 'Fertig'", { tag: "@ios" }, async ({ page }) => {
     await open(page, { notes: { "2026-08-05": "Zahnarzt um 15 Uhr, danach Eis essen und dann nach Hause" } });
     await page.evaluate(() => {
       syncEngine.isEnabled = () => true;

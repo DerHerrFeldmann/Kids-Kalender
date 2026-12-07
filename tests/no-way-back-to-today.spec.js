@@ -36,7 +36,7 @@ const assert = require("node:assert/strict");
 // with navigation, so block it entirely.
 test.use({ serviceWorkers: "block" });
 
-test('a control exists to jump back to the current month after navigating away', async ({ page }) => {
+test('a control exists to jump back to the current month after navigating away', { tag: "@ios" }, async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();

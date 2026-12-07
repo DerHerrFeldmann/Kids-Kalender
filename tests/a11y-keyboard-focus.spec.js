@@ -333,7 +333,7 @@ test("WebKit: after a tap the opener gets focus back without a ring; after Escap
   }
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, locale: "de-DE", serviceWorkers: "block", reducedMotion: "reduce" });
   const page = await context.newPage();
-  await page.goto("http://localhost:8934/index.html");
+  await page.goto("/index.html");
   await page.waitForSelector(".day-cell");
   const focus = () =>
     page.evaluate(() => {
@@ -411,7 +411,7 @@ test("a device whose locale writes other digits (ar-EG) shows the day numbers in
   const cell = page.locator(`.day-cell[data-date="${TODAY}"]`);
   const num = await cell.locator(".num").textContent();
   expect(num).toBe(new Intl.NumberFormat("ar-EG").format(12));
-  expect(await cell.getAttribute("aria-label")).toContain(num);
+  await expect(cell).toHaveAttribute("aria-label", new RegExp(num));
   await context.close();
 });
 

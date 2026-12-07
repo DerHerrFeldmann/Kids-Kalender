@@ -30,7 +30,7 @@
 // (with no capture taken) still resets startPointerId/isSwiping, e.g. by
 // listening on document instead of (or in addition to) the viewport, or by
 // always taking pointer capture on pointerdown.
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
 
 // The app registers a service worker whose controllerchange handler
@@ -114,18 +114,11 @@ test("a stray vertical release outside the viewport does not permanently kill sw
     fire(viewport, "pointerup", { clientX: startX - 100, clientY: startY });
   }, setup);
 
-  // Let the slide-to-month animation/transitionend handling settle.
-  await page.waitForTimeout(400);
-
-  const titleAfterRealSwipe = await page.textContent("#monthTitle");
-
-  console.log("Initial month:", initialTitle, "| After real swipe:", titleAfterRealSwipe);
-
-  assert.notEqual(
-    titleAfterRealSwipe,
-    initialTitle,
+  // The title switches once the slide animation has ended: retry until then.
+  await expect(
+    page.locator("#monthTitle"),
     "a real horizontal swipe after a stray vertical-release-outside-the-" +
       "viewport should still change the displayed month, but swipe " +
       "navigation was left permanently stuck (startPointerId never reset)"
-  );
+  ).not.toHaveText(initialTitle);
 });

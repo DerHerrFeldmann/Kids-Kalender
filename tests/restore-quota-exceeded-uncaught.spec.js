@@ -34,7 +34,7 @@
 // try/catch that handles the failure (e.g. surfaces an error message and/or
 // rolls back the in-memory state) instead of letting the exception escape
 // silently.
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 
 // These specs derive dates from "today"; pin the clock so they keep passing
 // no matter when they run.
@@ -96,9 +96,11 @@ test("a persistence failure during restore is surfaced to the user instead of es
   // The restore confirmation is an in-app dialog (window.confirm is a no-op in the iOS home-screen app).
   await page.locator('#confirmDialog button[value="accept"]').click();
 
-  // Give the confirm() dialog (auto-accepted above) and the subsequent
-  // FileReader onload/persistence work a moment to run.
-  await page.waitForTimeout(1000);
+  // The restore ends with an alert (handled failure) or an uncaught
+  // exception (unhandled): wait for either before judging.
+  await expect
+    .poll(async () => pageErrors.length > 0 || (await page.locator("#infoDialog").evaluate((d) => d.open)))
+    .toBe(true);
 
   fs.unlinkSync(backupPath);
 

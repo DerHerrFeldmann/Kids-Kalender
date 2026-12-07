@@ -20,7 +20,8 @@
  * to localStorage under "kk.entries" - even though the note dialog is open
  * and the user never intended a color change.
  */
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
+const { afterPageTimers } = require("./support/page-probes");
 const assert = require("node:assert");
 
 // The app registers a service worker whose controllerchange handler
@@ -52,23 +53,18 @@ test("note dialog long-press and paint drag are mutually exclusive", async ({ pa
   // Press down and hold past the 500ms long-press timer, WITHOUT moving yet.
   await page.mouse.move(cx, cy);
   await page.mouse.down();
-  await page.waitForTimeout(650);
-
-  const dialogOpenAfterHold = await page.evaluate(
-    () => document.getElementById("noteDialog").open
-  );
-  assert.strictEqual(
-    dialogOpenAfterHold,
-    true,
+  await expect(
+    page.locator("#noteDialog"),
     "note dialog should have opened after the 500ms long-press while holding still"
-  );
+  ).toHaveJSProperty("open", true);
 
   // Only now does the pointer move enough to cross the paint-drag threshold
   // (the user hesitated, then started dragging, exactly like the report
   // describes).
   await page.mouse.move(cx + 30, cy, { steps: 5 });
   await page.mouse.up();
-  await page.waitForTimeout(100);
+  // Pointer handlers run before mouse.up() returns; flush anything they queued.
+  await afterPageTimers(page, 0);
 
   const entriesAfter = await page.evaluate(() => localStorage.getItem("kk.entries"));
   const parsed = entriesAfter ? JSON.parse(entriesAfter) : {};

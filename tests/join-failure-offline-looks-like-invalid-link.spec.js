@@ -2,6 +2,7 @@
 // invalid link is dropped. Migrated from window.alert (a no-op in an iOS
 // home-screen app) to the in-app info alert, #infoDialog.
 const { test, expect } = require("@playwright/test");
+const { API_BASE } = require("./support/env");
 
 test.use({ serviceWorkers: "block" });
 
@@ -13,8 +14,8 @@ async function openLink(page, respond) {
     native++;
     d.dismiss();
   });
-  await page.addInitScript(() => (window.KK_API_BASE = "http://127.0.0.1:8787"));
-  await page.route("http://127.0.0.1:8787/api/**", respond);
+  await page.addInitScript((base) => (window.KK_API_BASE = base), API_BASE);
+  await page.route(`${API_BASE}/api/**`, respond);
   await page.goto(`/index.html#k=${KEY}`);
   await page.waitForSelector("#dayGrid .day-cell");
   await expect(page.locator("#infoDialog")).toHaveJSProperty("open", true);

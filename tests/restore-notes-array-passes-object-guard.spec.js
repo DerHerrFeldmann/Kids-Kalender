@@ -34,11 +34,12 @@
 // by rebuilding notes into a fresh plain object the way migrateLegacyOwnerMap
 // does for entries/splitOrder), so a restored/stored notes array is
 // discarded in favor of `{}` instead of being adopted as `state.notes`.
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { closeDialogAndSettle, longPressOpensNote } = require("./support/dialogs");
 
 // A date inside the current month (env "today" is 2026-08-13) so it's
 // visible on the initial month view without navigating.
@@ -85,31 +86,19 @@ test("an Array restored as the notes field did not cause a subsequently saved no
   // Wait for the restore to actually apply.
   await page.waitForFunction(() => localStorage.getItem("kk.entries") !== null, { timeout: 5000 });
 
-  // Settings dialog stays open after restore in this app's flow; close it
-  // so the day grid is interactable again.
-  await page.keyboard.press("Escape").catch(() => {});
-  await page.waitForTimeout(100);
+  // The restore closes Settings and confirms with an info alert; dismiss it
+  // and let its close handler run so the day grid is interactable again.
+  await expect(page.locator("#infoDialog")).toHaveJSProperty("open", true);
+  await closeDialogAndSettle(page, "#infoDialog", () => page.keyboard.press("Escape"));
 
   // 2) Now do exactly what a real user does to save a note: long-press a
   //    day cell (>= 500ms opens the note dialog), type text, and click
   //    "Speichern".
-  const cell = page.locator(`.day-cell[data-date="${TARGET_DATE_KEY}"]`);
-  await cell.scrollIntoViewIfNeeded();
-  const box = await cell.boundingBox();
-  assert.ok(box, `precondition: target day cell ${TARGET_DATE_KEY} should be visible in the current month view`);
-
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(650); // longer than the 500ms long-press threshold
-  await page.mouse.up();
-
-  const noteDialogOpen = await page.locator("#noteDialog").evaluate((dlg) => dlg.open);
-  assert.ok(noteDialogOpen, "precondition: long-press should open the note dialog");
+  await longPressOpensNote(page, page.locator(`.day-cell[data-date="${TARGET_DATE_KEY}"]`));
 
   await page.fill("#noteInput", NOTE_TEXT);
-  await page.locator('#noteDialog button[value="save"]').click();
-
-  await page.waitForTimeout(100);
+  // Saving happens in the dialog's close handler, a task after `open` flips.
+  await closeDialogAndSettle(page, "#noteDialog", () => page.locator('#noteDialog button[value="save"]').click());
 
   // 3) Right after saving, in-memory state.notes[TARGET_DATE_KEY] is set (the
   //    write "succeeds" against the Array), so what actually got persisted
@@ -121,13 +110,7 @@ test("an Array restored as the notes field did not cause a subsequently saved no
 
   // Re-open the note dialog for the same day and read back what the app
   // thinks the note is now.
-  const cellAfterReload = page.locator(`.day-cell[data-date="${TARGET_DATE_KEY}"]`);
-  await cellAfterReload.scrollIntoViewIfNeeded();
-  const boxAfterReload = await cellAfterReload.boundingBox();
-  await page.mouse.move(boxAfterReload.x + boxAfterReload.width / 2, boxAfterReload.y + boxAfterReload.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(650);
-  await page.mouse.up();
+  await longPressOpensNote(page, page.locator(`.day-cell[data-date="${TARGET_DATE_KEY}"]`));
   const noteInputValueAfterReload = await page.locator("#noteInput").inputValue();
   await page.keyboard.press("Escape").catch(() => {});
 

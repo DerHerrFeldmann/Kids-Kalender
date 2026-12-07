@@ -2,7 +2,10 @@
   "name": "kinder-kalender",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:ci": "playwright test --project=chromium --grep-invert @matrix",
+    "test:matrix": "playwright test --project=chromium --grep @matrix",
+    "test:ios": "playwright test --project=webkit-iphone"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

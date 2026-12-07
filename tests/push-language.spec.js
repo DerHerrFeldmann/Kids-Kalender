@@ -69,11 +69,12 @@ test("changing the language with reminders on tells the server, with the stored 
 test("changing the language with reminders off sends nothing", async ({ page }) => {
   await open(page);
   await fakeBackend(page);
-  await page.evaluate(() => {
+  // setLanguage resolves once the language (and its listeners) applied.
+  await page.evaluate(async () => {
     localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, "stored-id");
-    I18n.setLanguage("es");
+    await I18n.setLanguage("es");
   });
-  await page.waitForTimeout(100);
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
   expect(await calls(page)).toEqual([]);
 });
 
@@ -111,8 +112,12 @@ test("an install that enabled reminders before languages existed sends its langu
   await expect.poll(() => seen).toEqual([{ id: "old-id", lang: "it" }]);
   expect(await page.evaluate(() => localStorage.getItem(PUSH_LANG_KEY))).toBe("it");
   // Known now: the next start sends nothing.
+  // The start-up sync's request follows the language update in init(), and
+  // routes are answered in order: once it is answered, a language request
+  // would have been seen.
+  const synced = page.waitForResponse((r) => r.url().includes("/api/changes"));
   await page.reload();
   await page.waitForSelector("#dayGrid .day-cell");
-  await page.waitForTimeout(200);
+  await synced;
   expect(seen).toHaveLength(1);
 });

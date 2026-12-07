@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("@playwright/test");
 
-const API = "http://127.0.0.1:8787";
+const { API_BASE: API } = require("./support/env");
 const ROOT = path.join(__dirname, "..");
 
 test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
@@ -37,7 +37,7 @@ const rows = (page) =>
     }))
   );
 
-test("the Datenschutz row sits under Sprache, with a chevron, and opens a sheet over Einstellungen", async ({ browser }) => {
+test("the Datenschutz row sits under Sprache, with a chevron, and opens a sheet over Einstellungen", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await page.click("#settingsBtn");
   const row = page.locator("#privacyBtn");
@@ -134,7 +134,7 @@ test("every language: all lines translated, no raw keys; the expiry uses the plu
   await context.close();
 });
 
-test("Arabic: the sheet reads right-to-left", async ({ browser }) => {
+test("Arabic: the sheet reads right-to-left", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser, { locale: "ar" });
   await openPrivacy(page);
   expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");

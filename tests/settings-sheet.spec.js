@@ -4,7 +4,7 @@
 // grouped list whose groups depend on the device's role.
 const { test, expect } = require("@playwright/test");
 
-const API = "http://127.0.0.1:8787";
+const { API_BASE: API } = require("./support/env");
 
 test.use({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 
@@ -74,7 +74,7 @@ const contrast = (a, b) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 
-test("the sheet has a navigation bar: title centred, bold tinted 'Fertig' top right", async ({ browser }) => {
+test("the sheet has a navigation bar: title centred, bold tinted 'Fertig' top right", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await openSheet(page);
   const r = await page.evaluate(() => {
@@ -118,7 +118,7 @@ test("the sheet has a navigation bar: title centred, bold tinted 'Fertig' top ri
   await context.close();
 });
 
-test("'Fertig' closes the sheet and the big bottom button is gone", async ({ browser }) => {
+test("'Fertig' closes the sheet and the big bottom button is gone", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await openSheet(page);
   const buttons = await page.evaluate(() =>
@@ -130,7 +130,7 @@ test("'Fertig' closes the sheet and the big bottom button is gone", async ({ bro
   await context.close();
 });
 
-test("Escape and a tap on the dimmed backdrop close the sheet", async ({ browser }) => {
+test("Escape and a tap on the dimmed backdrop close the sheet", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await openSheet(page);
   await page.keyboard.press("Escape");
@@ -161,7 +161,7 @@ test("slides up, but not with reduced motion", async ({ browser }) => {
   await context.close();
 });
 
-test("parent without an online calendar: groups and rows", async ({ browser }) => {
+test("parent without an online calendar: groups and rows", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await openSheet(page);
   expect(await structure(page)).toEqual([
@@ -187,7 +187,7 @@ test("parent without an online calendar: groups and rows", async ({ browser }) =
   await context.close();
 });
 
-test("personen rows: color circle and inline name field with accessible names", async ({ browser }) => {
+test("personen rows: color circle and inline name field with accessible names", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await openSheet(page);
   for (const n of [1, 2]) {
@@ -210,7 +210,7 @@ test("personen rows: color circle and inline name field with accessible names", 
   await context.close();
 });
 
-test("every row and control in the sheet is at least 44px tall", async ({ browser }) => {
+test("every row and control in the sheet is at least 44px tall", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser);
   await createCalendar(page);
   const small = await page.evaluate(() =>
@@ -277,7 +277,7 @@ test("the sync status row is a live region written only when its text changes", 
   await context.close();
 });
 
-test("a kid sees no Personen, Datensicherung or Kinder-Link groups", async ({ browser }) => {
+test("a kid sees no Personen, Datensicherung or Kinder-Link groups", { tag: "@ios" }, async ({ browser }) => {
   const parent = await newDevice(browser);
   await createCalendar(parent.page);
   await parent.page.evaluate(() => (window.__shared = null));
@@ -382,7 +382,7 @@ for (const colorScheme of ["light", "dark"]) {
   });
 }
 
-test("320px with two 20-character names: no horizontal scrolling", async ({ browser }) => {
+test("320px with two 20-character names: no horizontal scrolling", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser, {
     settings: { p1Name: "Alexandra-Charlotte!", p2Name: "Maximilian-Benedikt!" },
   });

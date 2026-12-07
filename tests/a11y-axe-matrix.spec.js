@@ -24,7 +24,7 @@
 const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
-const API = "http://127.0.0.1:8787";
+const { API_BASE: API } = require("./support/env");
 // A stuck step should fail on its own line, not as a whole-test timeout.
 test.use({ actionTimeout: 20000 });
 
@@ -253,7 +253,7 @@ async function openSettings(page) {
 
 for (const lang of LANGUAGES) {
   for (const scheme of SCHEMES) {
-    test(`axe + target size, local device: ${lang} ${scheme}`, async ({ browser }) => {
+    test(`axe + target size, local device: ${lang} ${scheme}`, { tag: "@matrix" }, async ({ browser }) => {
       test.setTimeout(120000);
       const { findings, check } = collector();
 
@@ -364,7 +364,7 @@ for (const lang of LANGUAGES) {
       report(findings, `${lang} ${scheme} local`);
     });
 
-    test(`axe + target size, shared calendar (parent and kid): ${lang} ${scheme}`, async ({ browser }) => {
+    test(`axe + target size, shared calendar (parent and kid): ${lang} ${scheme}`, { tag: "@matrix" }, async ({ browser }) => {
       test.setTimeout(120000);
       const { findings, check } = collector();
       const { context, page } = await newDevice(browser, { lang, scheme });

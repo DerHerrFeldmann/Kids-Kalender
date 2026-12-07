@@ -22,6 +22,7 @@
 // /^#[0-9a-f]{3,8}$/i before they reach state.settings / setProperty.
 const { test } = require("@playwright/test");
 const assert = require("node:assert");
+const { afterFrames } = require("./support/page-probes");
 
 const MALICIOUS_P1_COLOR = "url(https://attacker.example/b.png?u=1) #000";
 
@@ -61,9 +62,9 @@ test("--p1-color was sanitized to a safe hex value", async ({ page }) => {
     document.documentElement.style.getPropertyValue("--p1-color").trim()
   );
 
-  // Force a repaint of a p1 day cell so the CSS actually resolves var(--p1-color),
+  // Let a couple of frames render so the CSS actually resolves var(--p1-color),
   // giving the browser a chance to fire the background-image request.
-  await page.waitForTimeout(300);
+  await afterFrames(page, 2);
 
   console.log("Applied --p1-color value:", JSON.stringify(appliedValue));
   console.log("Beacon requests observed:", beaconRequests);

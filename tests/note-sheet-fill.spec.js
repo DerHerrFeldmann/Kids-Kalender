@@ -73,7 +73,7 @@ function setReadOnly(page) {
   });
 }
 
-test("the field is a multi-line textarea that fills the sheet", async ({ page }) => {
+test("the field is a multi-line textarea that fills the sheet", { tag: "@ios" }, async ({ page }) => {
   await open(page);
   await openNote(page, 2026, 7, 20);
   const field = page.locator("#noteInput");
@@ -110,7 +110,7 @@ test("the field is a multi-line textarea that fills the sheet", async ({ page })
   expect(body.y + body.height - (ta.y + ta.height)).toBeLessThan(64);
 });
 
-test("with a note the red delete row sits below the card, on screen", async ({ page }) => {
+test("with a note the red delete row sits below the card, on screen", { tag: "@ios" }, async ({ page }) => {
   await open(page, { notes: { "2026-08-05": "Zahnarzt" } });
   await openNote(page, 2026, 7, 5);
   const card = await box(page, "#noteDialog .note-card");
@@ -212,7 +212,7 @@ test("maxlength is the server's 200 (one constant) and a counter shows from 160 
   await expect(counter).toBeHidden();
 });
 
-test("plain Enter adds a line; the line break survives saving and reopening; the day's label stays one line", async ({ page }) => {
+test("plain Enter adds a line; the line break survives saving and reopening; the day's label stays one line", { tag: "@ios" }, async ({ page }) => {
   await open(page);
   await openNote(page, 2026, 7, 20);
   await page.keyboard.type("Zoo");
@@ -280,7 +280,7 @@ test("a kid reads the note in the short sheet, with its line breaks", async ({ p
   await expect(page.locator("#noteCounter")).toBeHidden();
 });
 
-test("Arabic: the field follows the UI direction", async ({ page }) => {
+test("Arabic: the field follows the UI direction", { tag: "@ios" }, async ({ page }) => {
   await open(page, { lang: "ar", notes: { "2026-08-05": "x" } });
   await openNote(page, 2026, 7, 5);
   const s = await page.locator("#noteInput").evaluate((el) => ({

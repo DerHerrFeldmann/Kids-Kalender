@@ -47,7 +47,7 @@ test("settings dialog surface uses the app's --bg/--card-bg/--ink tokens, not UA
   page,
 }) => {
   await page.goto("/index.html");
-  await page.waitForTimeout(200);
+  await page.waitForSelector("#dayGrid .day-cell");
   await page.click("#settingsBtn");
   await page.waitForSelector("#settingsDialog[open]");
 
@@ -92,7 +92,7 @@ test("settings name input background is styled, not left at the UA field default
   page,
 }) => {
   await page.goto("/index.html");
-  await page.waitForTimeout(200);
+  await page.waitForSelector("#dayGrid .day-cell");
   await page.click("#settingsBtn");
   await page.waitForSelector("#settingsDialog[open]");
 
@@ -124,7 +124,7 @@ test("focusing a settings input draws the app's ink focus ring, not Chromium's d
   page,
 }) => {
   await page.goto("/index.html");
-  await page.waitForTimeout(200);
+  await page.waitForSelector("#dayGrid .day-cell");
   await page.click("#settingsBtn");
   await page.waitForSelector("#settingsDialog[open]");
 

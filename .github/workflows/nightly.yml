@@ -1,0 +1,107 @@
+# Nightly checks too slow for every push:
+#  - the accessibility matrix (@matrix: every language x light/dark, axe +
+#    44pt targets), ~3 minutes on its own;
+#  - a flake probe: the timing-sensitive specs (long-press, dialogs closing,
+#    swipes, sync, clocks, DST) twice each without retries, so a test that
+#    only passes on its retry shows up here instead of hiding in ci.yml.
+# Same setup as ci.yml (no secrets, local D1 worker). A failure fails the
+# scheduled run, and GitHub emails the owner.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+  TZ: Europe/Berlin
+  WRANGLER_SEND_METRICS: false
+
+jobs:
+  axe-matrix:
+    name: axe matrix (@matrix)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=chromium --grep @matrix
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: axe-matrix-blob-report
+          path: blob-report/
+          retention-days: 7
+
+  flake-probe:
+    name: flake probe (--repeat-each=2, no retries)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      - run: npx playwright install --with-deps chromium
+      - name: Timing-sensitive specs, twice each
+        run: >-
+          npx playwright test --project=chromium --repeat-each=2 --retries=0
+          tests/note-delete-offered-with-no-note.spec.js
+          tests/restore-notes-array-passes-object-guard.spec.js
+          tests/restore-notes-type-not-validated.spec.js
+          tests/longpress-dialog-vs-paintdrag.spec.js
+          tests/day-cell-no-pressed-state-during-longpress.spec.js
+          tests/settings-autofocus-shows-keyboard.spec.js
+          tests/dialog-system.spec.js
+          tests/sw-update-reload-closes-dialogs-and-loses-share.spec.js
+          tests/sync-ui.spec.js
+          tests/sync-engine.spec.js
+          tests/push-language.spec.js
+          tests/i18n-lazy-load.spec.js
+          tests/orphaned-peek-card-on-direction-mismatch.spec.js
+          tests/swipe-stuck-after-pointerup-outside-viewport.spec.js
+          tests/app-stale-after-midnight.spec.js
+          tests/dst-transition-days.spec.js
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: flake-probe-blob-report
+          path: blob-report/
+          retention-days: 7

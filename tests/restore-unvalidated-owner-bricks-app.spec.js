@@ -28,7 +28,7 @@
 // It will PASS once the fix validates owner values on import (and/or on
 // load, and/or guards applyOwnerVisual), so the poisoned value is dropped
 // or sanitized instead of crashing render()/init().
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 
 // These specs derive dates from "today"; pin the clock so they keep passing
 // no matter when they run.
@@ -87,14 +87,17 @@ test("an unvalidated owner value in a restored backup did not crash render()/ini
   // checks that the restore ran at all, not what ended up in the map.
   await page.waitForFunction(() => localStorage.getItem("kk.entries") !== null, { timeout: 5000 });
 
-  // Give the (expected, on current unfixed code) uncaught exception a tick to surface.
-  await page.waitForTimeout(200);
+  // The restore finishes either with its "done" alert (fixed code) or with an
+  // uncaught exception from render() (unfixed code): wait for one of them.
+  await expect
+    .poll(async () => pageErrors.length > 0 || (await page.locator("#infoDialog").evaluate((d) => d.open)))
+    .toBe(true);
 
   // 2) Reload - this simulates the user's *next app launch*. On current
   //    code, loadState() reads the poisoned value back unchanged and
   //    init() -> render() throws again, before any addEventListener runs.
+  // init() runs while the page parses, so it has finished (or thrown) by "load".
   await page.reload({ waitUntil: "load" });
-  await page.waitForTimeout(200);
 
   const cellCountAfter = await page.locator(".day-cell").count();
 
@@ -105,18 +108,14 @@ test("an unvalidated owner value in a restored backup did not crash render()/ini
   // click listener is never attached - the button becomes permanently
   // unresponsive, with no way back into Settings -> "Wiederherstellen".
   await page.locator("#settingsBtn").click({ force: true }).catch(() => {});
-  await page.waitForTimeout(100);
-  const settingsOpenedAfterClick = await page.locator("#settingsDialog").evaluate((dlg) => dlg.open);
-
   fs.unlinkSync(backupPath);
 
-  assert.strictEqual(
-    settingsOpenedAfterClick,
-    true,
+  await expect(
+    page.locator("#settingsDialog"),
     `BUG: a corrupt/malicious owner value permanently bricked the app after reload - ` +
       `clicking the Settings button no longer opens the dialog (init()'s addEventListener calls never ran ` +
       `because render() threw first), so there is no way back into "Wiederherstellen" to import a good backup. ` +
       `(day cells rendered: ${cellCountAfter}/full month, uncaught page errors seen: ` +
       `${pageErrors.map((e) => e.message).join(" | ") || "none"})`
-  );
+  ).toHaveJSProperty("open", true);
 });

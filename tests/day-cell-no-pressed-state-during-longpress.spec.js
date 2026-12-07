@@ -25,7 +25,7 @@
 // PASS once a `.day-cell:active` rule (or equivalent long-press progress
 // cue) gives the day cell a real, visible pressed state distinct from its
 // resting state.
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
 
 test.use({ serviceWorkers: "block" });
@@ -59,18 +59,26 @@ test("holding down a day-cell gives visible pressed feedback, matching other con
   // whether to keep holding.
   await page.mouse.move(cellCx, cellCy);
   await page.mouse.down();
-  await page.waitForTimeout(150);
-
-  const during = await dayCell.evaluate((el) => {
-    const cs = window.getComputedStyle(el);
-    return {
-      bg: cs.backgroundColor,
-      transform: cs.transform,
-      boxShadow: cs.boxShadow,
-      filter: cs.filter,
-      isActive: el.matches(":active"),
-    };
-  });
+  const readDuring = () =>
+    dayCell.evaluate((el) => {
+      const cs = window.getComputedStyle(el);
+      return {
+        bg: cs.backgroundColor,
+        transform: cs.transform,
+        boxShadow: cs.boxShadow,
+        filter: cs.filter,
+        isActive: el.matches(":active"),
+      };
+    });
+  const differs = (d) =>
+    d.bg !== before.bg || d.transform !== before.transform || d.boxShadow !== before.boxShadow || d.filter !== before.filter;
+  // Poll (instead of one read after a fixed sleep) until the pressed style
+  // shows, staying inside the 500 ms before a long-press would open the note.
+  // A miss falls through to the detailed assertions below.
+  let during = await readDuring();
+  for (const deadline = Date.now() + 400; !(during.isActive && differs(during)) && Date.now() < deadline; ) {
+    during = await readDuring();
+  }
   await page.mouse.up();
 
   assert.ok(

@@ -13,6 +13,12 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128
 
 
+class QuietHandler(SimpleHTTPRequestHandler):
+    # One log line per request drowns the test output (and CI logs).
+    def log_message(self, format, *args):
+        pass
+
+
 if __name__ == "__main__":
     port, directory = int(sys.argv[1]), sys.argv[2]
-    Server(("", port), partial(SimpleHTTPRequestHandler, directory=directory)).serve_forever()
+    Server(("", port), partial(QuietHandler, directory=directory)).serve_forever()

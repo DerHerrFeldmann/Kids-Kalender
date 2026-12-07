@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { afterFrames } = require("./support/page-probes");
 const zlib = require("zlib");
 
 // The bottom toolbar must be a (mostly) opaque material: calendar content
@@ -71,7 +72,8 @@ for (const scheme of ["light", "dark"]) {
         const worst = { v: 0 };
         for (const frac of [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) {
           await page.evaluate((f) => window.scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) * f, behavior: "instant" }), frac);
-          await page.waitForTimeout(150);
+          // Measure once the scrolled position has been painted.
+          await afterFrames(page, 2);
           const b = await bar.boundingBox();
           const today = await page.locator("#todayBtn").boundingBox();
           const seg = await page.locator(".brush-group").boundingBox();

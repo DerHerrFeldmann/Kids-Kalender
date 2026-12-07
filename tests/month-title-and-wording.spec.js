@@ -8,6 +8,7 @@
 //    confirms a successful share); errors still are.
 //  - The weekday header is a light "Mo Di Mi …" line, not a heavy band.
 const { test, expect } = require("@playwright/test");
+const { afterPageTimers, spyOnDownloads, startedDownloads, stubShare, shareCalls } = require("./support/page-probes");
 
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => {
@@ -37,7 +38,7 @@ function contrast(a, b) {
   return (l1 + 0.05) / (l2 + 0.05);
 }
 
-test("the month title is 'August 2026' in normal case with a 4-digit year", async ({ page }) => {
+test("the month title is 'August 2026' in normal case with a 4-digit year", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   await expect(page.locator("#monthTitle")).toHaveText("August 2026");
   expect(await page.evaluate(() => getComputedStyle(document.getElementById("monthTitle")).textTransform)).toBe("none");
@@ -75,15 +76,15 @@ test("the share dialog names the month in normal case", async ({ page }) => {
   await expect(page.locator("#shareDialogTitle")).toHaveText("August 2026 teilen");
 });
 
-test("the next Wechsel says 'morgen' when it is tomorrow", async ({ page }) => {
+test("the next Wechsel says 'morgen' when it is tomorrow", { tag: "@ios" }, async ({ page }) => {
   await seed(page, { "2026-08-12": "p1", "2026-08-13": "p2" });
   await expect(page.locator("#handoverLabel")).toHaveText("Wechsel zu Mama morgen");
 });
 
-test("the next Wechsel says 'in 3 Tagen' when it is three days away", async ({ page }) => {
+test("the next Wechsel says 'in 3 Tagen' when it is three days away", { tag: "@ios" }, async ({ page }) => {
   await seed(page, { "2026-08-12": "p1", "2026-08-13": "p1", "2026-08-14": "p1", "2026-08-15": "p2" });
   await expect(page.locator("#handoverLabel")).toHaveText("Wechsel zu Mama in 3 Tagen");
-  await expect(page.locator("#handoverDate")).toHaveText("Sa., 15. Aug.");
+  await expect(page.locator("#handoverDate")).toHaveText(/^Sa\.,? 15\. Aug\.$/); // WebKit's ICU drops the comma
 });
 
 test("no upcoming Wechsel uses the same word", async ({ page }) => {
@@ -91,7 +92,7 @@ test("no upcoming Wechsel uses the same word", async ({ page }) => {
   await expect(page.locator("#handoverPlaceholder")).toHaveText("Kein Wechsel in Sicht");
 });
 
-test("the stats name their period", async ({ page }) => {
+test("the stats name their period", { tag: "@ios" }, async ({ page }) => {
   await seed(page, { "2026-08-01": "p1", "2026-08-02": "p2", "2026-08-03": "p2" });
   // Just "Nächte": the month is the title right above.
   await expect(page.locator("#statsPeriod")).toHaveText("Nächte");
@@ -124,14 +125,17 @@ for (const mode of ["share", "download"]) {
       dialogs.push(d.message());
       d.dismiss();
     });
-    await page.evaluate((m) => {
-      navigator.canShare = () => m === "share";
-      navigator.share = () => Promise.resolve();
-    }, mode);
+    await stubShare(page, "resolve");
+    await page.evaluate((m) => (navigator.canShare = () => m === "share"), mode);
+    await spyOnDownloads(page);
     await page.click("#settingsBtn");
     await page.click("#exportBtn");
-    await page.waitForTimeout(300);
+    // Wait for the export to finish (shared or downloaded), then for any
+    // follow-up it might queue.
+    await expect.poll(async () => (await shareCalls(page)) + (await startedDownloads(page)).length).toBe(1);
+    await afterPageTimers(page, 0);
     expect(dialogs).toEqual([]);
+    await expect(page.locator("#infoDialog")).toHaveJSProperty("open", false);
   });
 }
 

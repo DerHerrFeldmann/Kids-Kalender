@@ -8,7 +8,7 @@
 // (prefers-contrast: more, prefers-reduced-motion: reduce).
 const { test, expect } = require("@playwright/test");
 
-const API = "http://127.0.0.1:8787";
+const { API_BASE: API } = require("./support/env");
 
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => {

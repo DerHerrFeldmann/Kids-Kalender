@@ -62,7 +62,7 @@ const contrast = (a, b) => {
   return (l1 + 0.05) / (l2 + 0.05);
 };
 
-test("navigation bar: gear left, then 'Auswählen' and share on the right; no grid icon", async ({ page }) => {
+test("navigation bar: gear left, then 'Auswählen' and share on the right; no grid icon", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   const ids = await page.evaluate(() => [...document.querySelectorAll(".topbar button")].map((b) => b.id));
   expect(ids).toEqual(["settingsBtn", "paintModeBtn", "shareBtn"]);
@@ -79,7 +79,7 @@ test("navigation bar: gear left, then 'Auswählen' and share on the right; no gr
 // user saying "Tippe auf Fertig" found no control named "Fertig". Now the
 // visible word is the accessible name and the purpose is the (constant)
 // description.
-test("'Auswählen' toggles to 'Fertig' and back; the name is the visible word, the purpose its description", async ({ page }) => {
+test("'Auswählen' toggles to 'Fertig' and back; the name is the visible word, the purpose its description", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   const btn = page.locator("#paintModeBtn");
   await expect(btn).not.toHaveAttribute("aria-label", /./);
@@ -97,7 +97,7 @@ test("'Auswählen' toggles to 'Fertig' and back; the name is the visible word, t
   await expect(btn).toHaveAttribute("aria-pressed", "false");
 });
 
-test("large left-aligned title outside the card with tinted chevrons on its right", async ({ page }) => {
+test("large left-aligned title outside the card with tinted chevrons on its right", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   expect(await page.evaluate(() => document.getElementById("calendarCard").contains(document.getElementById("monthTitle")))).toBe(false);
   const [title, prev, next, card] = await Promise.all(["#monthTitle", "#prevMonth", "#nextMonth", "#calendarCard"].map((s) => box(page, s)));
@@ -130,14 +130,14 @@ test("peek cards built for a swipe carry no title of their own", async ({ page }
   expect(r).toEqual({ headings: 0, weekday: true });
 });
 
-test("a swipe updates the title once the slide lands", async ({ page }) => {
+test("a swipe updates the title once the slide lands", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   await page.click("#nextMonth");
   await page.waitForFunction(() => !document.getElementById("calendarViewport").classList.contains("sliding"));
   await expect(page.locator("#monthTitle")).toHaveText("September 2026");
 });
 
-test("the select-mode hint is a subtitle under the title and the grid does not move", async ({ page }) => {
+test("the select-mode hint is a subtitle under the title and the grid does not move", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   const before = await box(page, "#dayGrid");
   await page.click("#paintModeBtn");
@@ -157,7 +157,7 @@ test("the select-mode hint is a subtitle under the title and the grid does not m
   expect(await page.locator("#paintModeHint").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 });
 
-test("bottom toolbar: 'Heute' left, segmented control centre, undo right — one row", async ({ page }) => {
+test("bottom toolbar: 'Heute' left, segmented control centre, undo right — one row", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   const [today, group, undo] = await Promise.all(["#todayBtn", ".brush-group", "#undoBtn"].map((s) => box(page, s)));
   const mid = (b) => b.y + b.height / 2;
@@ -203,7 +203,7 @@ test("the toolbar sticks to the bottom with a hairline, blur and the safe area a
   expect(safeArea.sort()).toEqual([".action-sheet", ".brush-bar"]);
 });
 
-test("'Heute' is a plain tinted text button, disabled on the current month", async ({ page }) => {
+test("'Heute' is a plain tinted text button, disabled on the current month", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   const today = page.locator("#todayBtn");
   await expect(today).toBeDisabled();
@@ -225,7 +225,7 @@ test("'Heute' is a plain tinted text button, disabled on the current month", asy
   expect(await today.evaluate((e) => getComputedStyle(e).color)).toBe(await cssColor(page, "var(--tint)"));
 });
 
-test("segmented control: radiogroup of two 44px radios with a moving thumb", async ({ page }) => {
+test("segmented control: radiogroup of two 44px radios with a moving thumb", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   const group = page.locator('.brush-group[role="radiogroup"]');
   await expect(group).toHaveCount(1);
@@ -253,7 +253,7 @@ test("segmented control: radiogroup of two 44px radios with a moving thumb", asy
   expect(g.height).toBeLessThan(60);
 });
 
-test("at 320px with two 20-character names nothing scrolls sideways and the names truncate", async ({ page }) => {
+test("at 320px with two 20-character names nothing scrolls sideways and the names truncate", { tag: "@ios" }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await seed(page, { entries: { "2026-08-12": "p1", "2026-08-13": "p2" }, settings: { p1Name: "A".repeat(20), p2Name: "B".repeat(20) }, hintDismissed: false });
   const r = await page.evaluate(() => {
@@ -280,7 +280,7 @@ test("at 320px with two 20-character names nothing scrolls sideways and the name
   expect(r.labelLines).toBe(1);
 });
 
-test("at 320px 'September 2026' fits beside the chevrons and the subtitle stays one line", async ({ page }) => {
+test("at 320px 'September 2026' fits beside the chevrons and the subtitle stays one line", { tag: "@ios" }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await seed(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -302,7 +302,7 @@ test("at 320px 'September 2026' fits beside the chevrons and the subtitle stays 
   expect(r.subtitleLines).toBe(1);
 });
 
-test("read-only toolbar shows 'Heute' and a centred status, no brush/undo/select", async ({ page }) => {
+test("read-only toolbar shows 'Heute' and a centred status, no brush/undo/select", { tag: "@ios" }, async ({ page }) => {
   await seed(page);
   await setReadOnly(page);
   for (const s of [".brush-group", "#undoBtn", "#paintModeBtn"]) await expect(page.locator(s)).toBeHidden();
@@ -350,7 +350,7 @@ for (const scheme of ["light", "dark"]) {
   });
 }
 
-test("the notes hint is a compact tip card with a 44px close button", async ({ page }) => {
+test("the notes hint is a compact tip card with a 44px close button", { tag: "@ios" }, async ({ page }) => {
   await seed(page, { hintDismissed: false });
   const hint = page.locator("#notesHint");
   await expect(hint).toBeVisible();
@@ -368,7 +368,7 @@ test("the notes hint is a compact tip card with a 44px close button", async ({ p
   expect(await page.evaluate(() => localStorage.getItem("kk.notesHintDismissed"))).toBe("1");
 });
 
-test("next Wechsel and month stats sit in one inset card", async ({ page }) => {
+test("next Wechsel and month stats sit in one inset card", { tag: "@ios" }, async ({ page }) => {
   await seed(page, { entries: { "2026-08-12": "p1", "2026-08-13": "p2" } });
   const same = await page.evaluate(() => {
     const a = document.getElementById("handoverRow").closest(".summary-card");

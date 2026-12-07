@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { afterPageTimers, spyOnDownloads, startedDownloads, stubShare, shareCalls } = require("./support/page-probes");
 
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => {
@@ -25,15 +26,12 @@ test("a failing share sheet falls back to downloading the image", async ({ page 
 
 test("cancelling the share sheet does not download anything", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => {
-    navigator.canShare = () => true;
-    navigator.share = async () => {
-      throw new DOMException("cancelled", "AbortError");
-    };
-  });
-  let downloaded = false;
-  page.on("download", () => (downloaded = true));
+  await stubShare(page, "AbortError");
+  await spyOnDownloads(page);
   await page.evaluate(() => shareCalendar());
-  await page.waitForTimeout(500);
-  expect(downloaded).toBe(false);
+  // The image is encoded asynchronously (canvas.toBlob) before the share
+  // sheet opens; once it was called, let its rejection be handled.
+  await expect.poll(() => shareCalls(page)).toBe(1);
+  await afterPageTimers(page, 0);
+  expect(await startedDownloads(page)).toEqual([]);
 });

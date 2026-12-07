@@ -200,7 +200,7 @@ test("a stored choice wins over the device language", async ({ browser }) => {
   await context.close();
 });
 
-test("Einstellungen → Sprache: a row with the current language, a picker with Automatic first", async ({ browser }) => {
+test("Einstellungen → Sprache: a row with the current language, a picker with Automatic first", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser, { languages: ["de-DE"] });
   await openSettings(page);
   await expect(page.locator("#languageBtn")).toHaveText(/^\s*Sprache\s*Deutsch\s*$/);
@@ -226,7 +226,7 @@ test("Einstellungen → Sprache: a row with the current language, a picker with 
   await context.close();
 });
 
-test("choosing English switches the whole UI at once, without a reload, and sticks", async ({ browser }) => {
+test("choosing English switches the whole UI at once, without a reload, and sticks", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser, {
     languages: ["de-DE"],
     entries: { "2026-12-06": "p1", "2026-12-07": "p1", "2026-12-08": "p1", "2026-12-09": "p2" },
@@ -272,7 +272,7 @@ test("choosing English switches the whole UI at once, without a reload, and stic
   await context.close();
 });
 
-test("'Automatic' removes the stored choice and follows the device again", async ({ browser }) => {
+test("'Automatic' removes the stored choice and follows the device again", { tag: "@ios" }, async ({ browser }) => {
   const { context, page } = await newDevice(browser, { languages: ["de-DE"], lang: "en" });
   await expect(page.locator("#todayBtn")).toHaveText("Today");
   await openSettings(page);

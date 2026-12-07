@@ -67,7 +67,11 @@ test("paint-mode toggle has a visible active state and explains the disabled swi
   await page.mouse.down();
   await page.mouse.move(startX - 120, y, { steps: 10 });
   await page.mouse.up();
-  await page.waitForTimeout(400);
+  // A swipe would have started its slide synchronously in the pointerup
+  // handler (and only switches the title once the slide ends), so instead
+  // of waiting for an animation, check that none started.
+  expect(await page.evaluate(() => isViewportSliding())).toBe(false);
+  await expect(page.locator("#calendarViewport .calendar-card--peek")).toHaveCount(0);
 
   const titleAfterSwipeAttempt = await monthTitle.textContent();
   assert.equal(

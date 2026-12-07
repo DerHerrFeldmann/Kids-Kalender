@@ -70,16 +70,11 @@ test("opening Einstellungen does not auto-focus the name text input (no unsolici
   await page.locator("#settingsDialog .primary-btn").click(); // closes settingsDialog via "Fertig"
   await page.waitForFunction(() => !document.getElementById("settingsDialog").hasAttribute("open"));
 
-  await page.locator("#dayGrid .day-cell:not(.outside)").first().dispatchEvent("pointerdown", { pointerType: "touch" });
-  await page.waitForTimeout(700); // long-press threshold to open the note dialog
-  await page.locator("#dayGrid .day-cell:not(.outside)").first().dispatchEvent("pointerup", { pointerType: "touch" });
-
-  const noteDialogOpen = await page.evaluate(() => document.getElementById("noteDialog").hasAttribute("open"));
-  if (noteDialogOpen) {
-    const noteActive = await page.evaluate(() => ({
-      id: document.activeElement && document.activeElement.id,
-      tagName: document.activeElement && document.activeElement.tagName,
-    }));
-    expect(noteActive.id).toBe("noteInput");
-  }
+  // Long-press (isPrimary: the app ignores secondary pointers) and hold until
+  // the note dialog is open, instead of sleeping past the 500 ms threshold.
+  const day = page.locator("#dayGrid .day-cell:not(.outside)").first();
+  await day.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
+  await expect(page.locator("#noteDialog")).toHaveJSProperty("open", true);
+  await day.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true });
+  await expect(page.locator("#noteInput")).toBeFocused();
 });

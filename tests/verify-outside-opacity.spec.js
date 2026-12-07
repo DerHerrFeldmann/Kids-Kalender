@@ -2,7 +2,7 @@ const { test } = require('@playwright/test');
 
 test('check outside day in light theme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('http://localhost:8934/index.html');
+  await page.goto('/index.html');
   await page.waitForSelector('.day-cell.outside');
 
   // Take a screenshot of the calendar area
@@ -30,7 +30,7 @@ test('check outside day in light theme', async ({ page }) => {
 
 test('check outside day in dark theme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('http://localhost:8934/index.html');
+  await page.goto('/index.html');
   await page.waitForSelector('.day-cell.outside');
 
   // Take a screenshot of the calendar area

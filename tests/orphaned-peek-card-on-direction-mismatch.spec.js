@@ -23,7 +23,7 @@
  * then asserts no leftover ".calendar-card--peek" node remains once the
  * (possibly buggy) slide settles.
  */
-const { test } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const assert = require("node:assert");
 
 // The app registers a service worker whose controllerchange handler
@@ -75,15 +75,11 @@ test("no orphaned peek card left behind in #calendarViewport", async ({ page }) 
     pointerType: "mouse",
   });
 
-  // Let the slide animation (SLIDE_DURATION = 220ms) and its transitionend
-  // cleanup fully settle.
-  await page.waitForTimeout(700);
-
-  const peekCount = await page.locator("#calendarViewport .calendar-card--peek").count();
-  assert.strictEqual(
-    peekCount,
-    0,
-    `expected 0 leftover ".calendar-card--peek" nodes in #calendarViewport after the swipe settled, found ${peekCount} ` +
+  // The peek card exists since the pointermove; the slide animation
+  // (SLIDE_DURATION = 220ms) and its transitionend cleanup must remove it.
+  await expect(
+    page.locator("#calendarViewport .calendar-card--peek"),
+    `expected no leftover ".calendar-card--peek" nodes in #calendarViewport after the swipe settled ` +
       `(the mismatched-direction peek card from the earlier pointermove was never removed)`
-  );
+  ).toHaveCount(0);
 });

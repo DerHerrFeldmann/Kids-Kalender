@@ -21,6 +21,7 @@
 // It should PASS once exportBackup() treats an AbortError as a deliberate
 // cancel and returns without falling through to the download link.
 const { test, expect } = require("@playwright/test");
+const { afterPageTimers, spyOnDownloads, startedDownloads, stubShare, shareCalls } = require("./support/page-probes");
 
 test.use({ serviceWorkers: "block" });
 
@@ -34,10 +35,8 @@ test("cancelling the native share sheet must not also trigger a file download", 
   // (e.g. iOS Safari), where the user opens the share sheet and then
   // deliberately dismisses it -- the standard way to reject in that case
   // is an AbortError, not a generic failure.
-  await page.evaluate(() => {
-    navigator.canShare = () => true;
-    navigator.share = () => Promise.reject(new DOMException("The user aborted a request.", "AbortError"));
-  });
+  await stubShare(page, "AbortError");
+  await spyOnDownloads(page);
 
   await page.locator("#settingsBtn").click();
   await page.waitForSelector("#settingsDialog[open]");
@@ -49,9 +48,11 @@ test("cancelling the native share sheet must not also trigger a file download", 
 
   await page.locator("#exportBtn").click();
 
-  // Give exportBackup()'s share() call (and, on unfixed code, its download
-  // fallback) time to run.
-  await page.waitForTimeout(500);
+  // Wait for exportBackup()'s share() call, then let its rejection be
+  // handled (on unfixed code: the download fallback) before judging.
+  await expect.poll(() => shareCalls(page)).toBe(1);
+  await afterPageTimers(page, 0);
+  expect(await startedDownloads(page)).toEqual([]);
 
   expect(
     downloadFired,

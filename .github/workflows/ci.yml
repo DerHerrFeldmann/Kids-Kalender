@@ -1,0 +1,143 @@
+# Tests on every push to main and every pull request: the worker's unit
+# tests (vitest) and the Playwright suite in Chromium (4 shards, merged into
+# one HTML report), plus the @ios subset in WebKit on an iPhone profile.
+# The axe matrix (@matrix, ~3 min alone) runs in nightly.yml instead.
+#
+# No secrets: the e2e API is the real worker on a local D1 database
+# (scripts/e2e-api.sh, `wrangler dev --local`), which needs no Cloudflare
+# login. A failing job fails the run, and GitHub emails the owner.
+# Locally: npm run test:ci (Chromium, as here), npm run test:ios (needs
+# `npx playwright install webkit` once), npm test (everything).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+  # Same zone as the owner's machine; the specs pin it per browser context
+  # too, but the Node-level specs run in the process's zone.
+  TZ: Europe/Berlin
+  WRANGLER_SEND_METRICS: false
+
+jobs:
+  server-unit:
+    name: server unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npx vitest run
+        working-directory: server
+
+  e2e:
+    name: e2e chromium (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      # wrangler/workerd for the local API worker the sync specs talk to.
+      - run: npm ci
+        working-directory: server
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      # Downloads the browser only when the cache missed; OS packages always.
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright (shard ${{ matrix.shard }}/4)
+        run: npx playwright test --project=chromium --grep-invert @matrix --shard=${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 7
+
+  report:
+    name: merged HTML report
+    if: ${{ !cancelled() }}
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      - run: npx playwright merge-reports --reporter html ./all-blob-reports
+      - uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  webkit-ios:
+    name: e2e webkit iPhone (@ios)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-webkit
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test --project=webkit-iphone
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: webkit-ios-blob-report
+          path: blob-report/
+          retention-days: 7
