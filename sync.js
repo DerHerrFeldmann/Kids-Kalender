@@ -42,7 +42,9 @@ function sameValue(a, b) {
 }
 
 function emptyConfig() {
-  return { key: null, role: null, readKey: null, rev: 0, revs: {}, base: {}, lastSyncAt: null };
+  // `rejected`: the server refused the key (link reset, calendar deleted);
+  // kept so the app can word a re-join accurately even after a restart.
+  return { key: null, role: null, readKey: null, rev: 0, revs: {}, base: {}, lastSyncAt: null, rejected: false };
 }
 
 /**
@@ -191,6 +193,7 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     // again then.
     if (settled.length === res.items.length) cfg.rev = res.rev;
     cfg.lastSyncAt = new Date().toISOString();
+    cfg.rejected = false;
     saveIfCurrent(cfg);
     return true;
   }
@@ -204,6 +207,18 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
       await pull(cfg);
       setStatus("idle");
     } catch (err) {
+      // The key changed while this run was waiting (link reset on this
+      // device, left, calendar deleted): its failure is about a key that is
+      // no longer ours. Run again with the current one, if any.
+      if (load().key !== cfg.key) {
+        if (load().key) runAgain = true;
+        setStatus("idle");
+        return;
+      }
+      if (err instanceof SyncError && err.kind === "unauthorized") {
+        cfg.rejected = true;
+        saveIfCurrent(cfg);
+      }
       // Anything unexpected must not leave the status stuck on "syncing".
       if (err instanceof SyncError) setStatus(err.kind, err.status ?? null);
       else {
@@ -265,13 +280,23 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
   }
 
   async function rotate(which) {
+    const oldKey = load().key;
+    const res = await request("POST", "/api/keys/rotate", oldKey, { which });
+    // Reloaded after the request: a sync may have saved progress meanwhile.
     const cfg = load();
-    const res = await request("POST", "/api/keys/rotate", cfg.key, { which });
+    if (cfg.key !== oldKey) throw new SyncError("error");
     if (which === "read") cfg.readKey = res.readKey;
     else cfg.key = res.writeKey;
     save(cfg);
     adapter.onChange();
     return which === "read" ? res.readKey : res.writeKey;
+  }
+
+  /** Deletes the online calendar for everyone, then leaves it; local data stays. Throws (and changes nothing) on failure. */
+  async function deleteCalendar() {
+    const key = load().key;
+    await request("POST", "/api/calendar/delete", key, undefined);
+    if (load().key === key) leave();
   }
 
   /** Authenticated call for related endpoints (push subscription, handovers). */
@@ -304,6 +329,8 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     api,
     rotateReadKey: () => rotate("read"),
     rotateWriteKey: () => rotate("write"),
+    deleteCalendar,
+    wasRejected: () => Boolean(load().rejected),
     isEnabled: () => Boolean(load().key),
     role: () => load().role,
     isReadOnly: () => {

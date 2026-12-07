@@ -1501,6 +1501,15 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
+/* Datenschutz: read-only text rows (paragraphs, not actions). Block layout
+   so a line wraps as text; the padding centres one line in the 44px row. */
+.sheet .info-row {
+  display: block;
+  margin: 0;
+  padding-block: 11px;
+  overflow-wrap: break-word;
+}
+
 /* --- Right-to-left (Arabic) ------------------------------------------------
    Most of the mirroring comes for free: flex rows, the grids (toolbar,
    title row, sheet nav bar, weekday row and day grid all flow from the

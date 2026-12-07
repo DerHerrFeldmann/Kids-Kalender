@@ -70,7 +70,7 @@ test("every key the app uses exists in English, and every English key is used", 
   const app = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const used = new Set([
-    ...[...app.matchAll(/"((?:app|defaults|nav|aria|owner|tip|handover|stats|settings|note|share|notice|dialog)\.[A-Za-z0-9.]+)"/g)].map((m) => m[1]),
+    ...[...app.matchAll(/"((?:app|defaults|nav|aria|owner|tip|handover|stats|settings|note|share|notice|dialog|privacy)\.[A-Za-z0-9.]+)"/g)].map((m) => m[1]),
     ...[...html.matchAll(/data-i18n(?:-aria-label|-placeholder)?="([^"]+)"/g)].map((m) => m[1]),
   ]);
   expect([...used].filter((k) => !bases.has(k)), "used but missing in en").toEqual([]);

@@ -356,6 +356,113 @@ test.describe("failure handling", () => {
   });
 });
 
+test.describe("resetting the parent link", () => {
+  test("this device keeps working with the new write key; the read key is unchanged", async () => {
+    const a = await parentWithCalendar({ "d:2026-05-01": { o: "p1" } });
+    const fresh = await a.engine.rotateWriteKey();
+    expect(fresh).not.toBe(a.keys.writeKey);
+    // Persisted, so the next app start uses it too.
+    const stored = JSON.parse(a.storage.getItem("kk.sync"));
+    expect(stored).toMatchObject({ key: fresh, role: "write", readKey: a.keys.readKey });
+    expect(stored.base["d:2026-05-01"]).toEqual({ o: "p1" });
+    a.app.data["d:2026-05-02"] = { o: "p2" };
+    await a.engine.sync();
+    expect(a.engine.status().state).toBe("idle");
+    // ...and push/handover calls go out with the new key.
+    expect((await a.engine.api("POST", "/api/handovers", { handovers: [] })).ok).toBe(true);
+    const kid = await joined(a.keys, "read");
+    expect(kid.app.data["d:2026-05-02"]).toEqual({ o: "p2" });
+  });
+
+  test("a sync still in flight with the old key doesn't end as 'unauthorized'", async () => {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    let holdNext = false;
+    const slowFetch = async (url, init) => {
+      if (holdNext && url.includes("/api/changes")) {
+        holdNext = false;
+        await gate;
+      }
+      return fetch(url, init);
+    };
+    const a = device({ fetchImpl: slowFetch });
+    a.app.data = { "d:2026-05-01": { o: "p1" } };
+    const keys = await a.engine.createCalendar();
+    a.app.data["d:2026-05-02"] = { o: "p2" };
+    holdNext = true;
+    const running = a.engine.sync(); // its POST waits at the gate with the old key
+    await new Promise((r) => setTimeout(r, 50));
+    await a.engine.rotateWriteKey();
+    release();
+    await running;
+    expect(a.engine.status().state).toBe("idle");
+    const kid = await joined(keys, "read");
+    expect(kid.app.data["d:2026-05-02"]).toEqual({ o: "p2" });
+  });
+
+  test("the other parent is rejected, remembers it, and re-joins with the new link", async () => {
+    const a = await parentWithCalendar({ "d:2026-05-01": { o: "p1" } });
+    const b = await joined(a.keys);
+    const fresh = await a.engine.rotateWriteKey();
+    await b.engine.sync();
+    expect(b.engine.status().state).toBe("unauthorized");
+    expect(b.engine.wasRejected()).toBe(true);
+    // Survives an app restart (same storage, new engine).
+    expect(device({ storage: b.storage }).engine.wasRejected()).toBe(true);
+
+    await b.engine.join(fresh, a.keys.readKey);
+    expect(b.engine.wasRejected()).toBe(false);
+    expect(b.engine.key()).toBe(fresh);
+    b.app.data["d:2026-05-03"] = { o: "both" };
+    await b.engine.sync();
+    expect(b.engine.status().state).toBe("idle");
+    await a.engine.sync();
+    expect(a.app.data["d:2026-05-03"]).toEqual({ o: "both" });
+  });
+});
+
+test.describe("deleting the online calendar", () => {
+  test("deletes it for everyone; this device leaves but keeps its entries", async () => {
+    const a = await parentWithCalendar({ "d:2026-05-01": { o: "p1" } });
+    const b = await joined(a.keys);
+    const kid = await joined(a.keys, "read");
+    await a.engine.deleteCalendar();
+    expect(a.engine.isEnabled()).toBe(false);
+    expect(a.storage.getItem("kk.sync")).toBeNull();
+    expect(a.app.data).toEqual({ "d:2026-05-01": { o: "p1" } });
+    for (const other of [b, kid]) {
+      await other.engine.sync();
+      expect(other.engine.status().state).toBe("unauthorized");
+      expect(other.app.data).toEqual({ "d:2026-05-01": { o: "p1" } });
+    }
+    // The old links can't be joined any more.
+    await expect(device().engine.join(a.keys.writeKey)).rejects.toMatchObject({ kind: "unauthorized" });
+  });
+
+  test("offline: fails and nothing changes on the device", async () => {
+    let online = true;
+    const flaky = (...args) => (online ? fetch(...args) : Promise.reject(new TypeError("offline")));
+    const a = device({ fetchImpl: flaky });
+    a.app.data = { "d:2026-05-01": { o: "p1" } };
+    const keys = await a.engine.createCalendar();
+    online = false;
+    await expect(a.engine.deleteCalendar()).rejects.toMatchObject({ kind: "offline" });
+    expect(a.engine.key()).toBe(keys.writeKey);
+    online = true;
+    await a.engine.sync();
+    expect(a.engine.status().state).toBe("idle");
+  });
+
+  test("a read-only device can't delete it (403)", async () => {
+    const a = await parentWithCalendar({ "d:2026-05-01": { o: "p1" } });
+    const kid = await joined(a.keys, "read");
+    await expect(kid.engine.deleteCalendar()).rejects.toMatchObject({ kind: "error", status: 403 });
+    expect(kid.engine.isEnabled()).toBe(true);
+    await a.engine.sync();
+    expect(a.engine.status().state).toBe("idle");
+  });
+});
+
 test.describe("links", () => {
   const W = "w".repeat(43);
   const R = "r".repeat(43);

@@ -178,6 +178,10 @@
               <span class="row-value" id="languageValue"></span>
               <svg class="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
             </button>
+            <button type="button" class="row row-btn nav-row" id="privacyBtn" aria-haspopup="dialog">
+              <span class="row-label" data-i18n="settings.privacy">Privacy</span>
+              <svg class="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+            </button>
           </div>
         </section>
 
@@ -204,12 +208,14 @@
         <section class="group" id="syncKeyActions" hidden>
           <div class="group-card">
             <button type="button" class="row row-btn" id="rotateKidsLinkBtn" data-i18n="settings.resetChildLink">Reset children’s link…</button>
+            <button type="button" class="row row-btn" id="rotateParentLinkBtn" data-i18n="settings.resetParentLink">Reset parents’ link…</button>
           </div>
-          <p class="group-footer settings-hint" data-i18n="settings.resetChildLinkHint">Old children’s links will stop working.</p>
+          <p class="group-footer settings-hint" data-i18n="settings.resetLinksHint">Old links stop working afterwards.</p>
         </section>
 
         <section class="group" id="syncLeaveGroup" hidden>
           <div class="group-card">
+            <button type="button" class="row row-btn destructive" id="syncDeleteBtn" data-i18n="settings.deleteShared" hidden>Delete shared calendar…</button>
             <button type="button" class="row row-btn destructive" id="syncLeaveBtn" data-i18n="settings.leave">Disconnect on this iPhone</button>
           </div>
         </section>
@@ -228,6 +234,47 @@
       <div class="sheet-body">
         <section class="group">
           <div class="group-card" id="languageList" role="radiogroup" aria-labelledby="languageDialogTitle"></div>
+        </section>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Datenschutz: a read-only sheet over Settings, like the language
+       picker. app.js fills in the status line and the expiry (days). -->
+  <dialog id="privacyDialog" class="sheet" aria-labelledby="privacyDialogTitle" tabindex="-1">
+    <form method="dialog" class="settings-form">
+      <div class="sheet-nav">
+        <h2 id="privacyDialogTitle" data-i18n="settings.privacy">Privacy</h2>
+        <button type="submit" id="privacyDoneBtn" class="primary-btn" data-i18n="nav.done">Done</button>
+      </div>
+      <div class="sheet-body">
+        <section class="group">
+          <div class="group-card">
+            <p class="row info-row" id="privacyStatus"></p>
+          </div>
+        </section>
+        <section class="group" aria-labelledby="privacyStoredHeader">
+          <h3 class="group-header" id="privacyStoredHeader" data-i18n="privacy.storedHeader">Stored online</h3>
+          <div class="group-card">
+            <p class="row info-row" data-i18n="privacy.stored">The days, notes, both names and colors.</p>
+            <p class="row info-row" data-i18n="privacy.where">At Cloudflare, data location Western Europe.</p>
+            <p class="row info-row" data-i18n="privacy.ip">When a calendar is set up: a salted hash of the IP address, against abuse, deleted after 2 days.</p>
+          </div>
+        </section>
+        <section class="group" aria-labelledby="privacyAccessHeader">
+          <h3 class="group-header" id="privacyAccessHeader" data-i18n="privacy.accessHeader">Who can see it</h3>
+          <div class="group-card">
+            <p class="row info-row" data-i18n="privacy.links">Anyone with a link.</p>
+            <p class="row info-row" data-i18n="privacy.noE2e">Not end-to-end encrypted.</p>
+            <p class="row info-row" data-i18n="privacy.noAccounts">No accounts, no tracking, no analytics.</p>
+          </div>
+        </section>
+        <section class="group" aria-labelledby="privacyDeleteHeader">
+          <h3 class="group-header" id="privacyDeleteHeader" data-i18n="privacy.deleteHeader">Deleting</h3>
+          <div class="group-card">
+            <p class="row info-row" id="privacyExpire"></p>
+            <p class="row info-row" data-i18n="privacy.deleteNow">Delete now: Settings → Delete shared calendar.</p>
+          </div>
         </section>
       </div>
     </form>

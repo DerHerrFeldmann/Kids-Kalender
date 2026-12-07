@@ -14,9 +14,9 @@ async function open(page) {
 
 // Fakes the browser push stack and the backend, runs enablePushNotifications()
 // and reports what happened.
-function enableWith(page, { existing = null, storedId = null, subscribeFails = false, apiFails = false, hideFirst = false } = {}) {
+function enableWith(page, { existing = null, storedId = null, subscribeFails = false, apiFails = false, apiStatus = null, hideFirst = false } = {}) {
   return page.evaluate(
-    async ({ existing, storedId, subscribeFails, apiFails, hideFirst }) => {
+    async ({ existing, storedId, subscribeFails, apiFails, apiStatus, hideFirst }) => {
       const log = { calls: [], infos: [], errors: 0 };
       const keyOf = (bytes) => Array.from(bytes).join(",");
       let current = null;
@@ -56,7 +56,7 @@ function enableWith(page, { existing = null, storedId = null, subscribeFails = f
       syncEngine.isReadOnly = () => syncEngine.isEnabled() && syncEngine.role() === "read";
       syncEngine.api = async (method, path, body) => {
         log.calls.push(`${method} ${path}${body && body.id ? ` ${body.id}` : ""}`);
-        if (apiFails && path === "/api/push/subscribe") throw new Error("offline");
+        if (apiFails && path === "/api/push/subscribe") throw Object.assign(new Error("failed"), { status: apiStatus });
         return { id: "new-id" };
       };
       askInfo = async ({ text }) => log.infos.push(text);
@@ -76,7 +76,7 @@ function enableWith(page, { existing = null, storedId = null, subscribeFails = f
         leftover: current ? (current.key === existing ? "old" : "new") : null,
       };
     },
-    { existing, storedId, subscribeFails, apiFails, hideFirst }
+    { existing, storedId, subscribeFails, apiFails, apiStatus, hideFirst }
   );
 }
 
@@ -120,4 +120,11 @@ test("an unreachable backend says so, leaves the toggle off and no subscription 
   expect(r.errors).toBeGreaterThan(0);
   expect(r).toMatchObject({ enabled: false, storedId: null, toggle: false, leftover: null });
   expect(r.calls).toEqual(["subscribe", "POST /api/push/subscribe", "unsubscribe:new"]);
+});
+
+test("a calendar that already has the most reminder devices (413) says so instead of 'server unreachable'", async ({ page }) => {
+  await open(page);
+  const r = await enableWith(page, { apiFails: true, apiStatus: 413 });
+  expect(r.infos).toEqual(["Für diesen Kalender bekommen schon zu viele Geräte Erinnerungen."]);
+  expect(r).toMatchObject({ enabled: false, toggle: false, leftover: null });
 });

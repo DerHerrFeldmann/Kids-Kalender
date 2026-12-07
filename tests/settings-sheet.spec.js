@@ -169,7 +169,8 @@ test("parent without an online calendar: groups and rows", async ({ browser }) =
     { header: "Gemeinsamer Kalender", rows: ["Gemeinsamen Kalender einrichten"] },
     { header: "Erinnerung", rows: ["Erinnerung vor dem Wechsel"] },
     // Sprache (tests/i18n.spec.js): a header-less row with the current language.
-    { header: null, rows: ["Sprache Deutsch"] },
+    // Datenschutz: a nav row under it that opens the privacy sheet.
+    { header: null, rows: ["Sprache Deutsch", "Datenschutz"] },
     { header: "Darstellung", rows: ["Barrierefreiheit-Hilfen"] },
     { header: "Datensicherung", rows: ["Sicherung exportieren…", "Aus Sicherung wiederherstellen…"] },
   ]);
@@ -241,12 +242,14 @@ test("parent with an online calendar: role, sync status, invites, Kinder-Link an
   expect(cal[0]).toBe("Rolle Elternteil");
   expect(cal[1]).toMatch(/^Synchronisiert \d\d:\d\d$/);
   expect(cal.slice(2)).toEqual(["Elternteil einladen", "Kind einladen (nur ansehen)"]);
-  expect(s[6].rows).toEqual(["Kinder-Link zurücksetzen…"]);
-  expect(s[7].rows).toEqual(["Auf diesem iPhone trennen"]);
+  expect(s[6].rows).toEqual(["Kinder-Link zurücksetzen…", "Eltern-Link zurücksetzen…"]);
+  expect(s[7].rows).toEqual(["Gemeinsamen Kalender löschen…", "Auf diesem iPhone trennen"]);
   await expect(page.locator("#syncHint")).toHaveText(
-    "Schick dem anderen Elternteil den Einladungslink. Wer ihn verliert, verliert den Zugriff."
+    "Schick dem anderen Elternteil den Einladungslink. Der Zugriff steckt nur in den Links: Hat ihn kein Eltern-Gerät mehr, lässt er sich nicht wiederherstellen – heb die Nachricht also auf."
   );
-  await expect(page.locator("#syncKeyActions .group-footer")).toHaveText("Alte Kinder-Links funktionieren danach nicht mehr.");
+  await expect(page.locator("#syncKeyActions .group-footer")).toHaveText("Alte Links funktionieren danach nicht mehr.");
+  // Both destructive rows are red.
+  await expect(page.locator("#syncDeleteBtn")).toHaveClass(/destructive/);
   // The invite rows carry a share glyph.
   await expect(page.locator("#shareParentLinkBtn svg")).toBeVisible();
   await expect(page.locator("#shareKidsLinkBtn svg")).toBeVisible();
@@ -289,7 +292,9 @@ test("a kid sees no Personen, Datensicherung or Kinder-Link groups", async ({ br
   expect(s[0].rows[0]).toBe("Rolle Kind (nur ansehen)");
   expect(s[0].rows[1]).toMatch(/^Synchronisiert \d\d:\d\d$/);
   expect(s[0].rows).toHaveLength(2);
+  // Only parents can delete the shared calendar.
   expect(s[4].rows).toEqual(["Auf diesem iPhone trennen"]);
+  await expect(kid.page.locator("#syncDeleteBtn")).toBeHidden();
   await expect(kid.page.locator("#personsGroup")).toBeHidden();
   await expect(kid.page.locator("#backupGroup")).toBeHidden();
   await expect(kid.page.locator("#syncKeyActions")).toBeHidden();

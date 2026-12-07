@@ -5,6 +5,7 @@
 // reach the database and equal values serialize to identical strings (the
 // server relies on that to recognise a retried, already-applied change).
 
+import { MAX_SUBSCRIPTION_FIELD_LENGTH } from "./limits.js";
 import { isPushLanguage } from "./push-messages.js";
 
 export const MAX_NOTE_LENGTH = 200;
@@ -103,14 +104,16 @@ export function sanitizeHandovers(handovers) {
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
+const isBoundedString = (value) => typeof value === "string" && value.length <= MAX_SUBSCRIPTION_FIELD_LENGTH;
+
 export function isValidSubscription(subscription) {
   return (
     isPlainObject(subscription) &&
-    typeof subscription.endpoint === "string" &&
+    isBoundedString(subscription.endpoint) &&
     subscription.endpoint.startsWith("https://") &&
     isPlainObject(subscription.keys) &&
-    typeof subscription.keys.p256dh === "string" &&
-    typeof subscription.keys.auth === "string"
+    isBoundedString(subscription.keys.p256dh) &&
+    isBoundedString(subscription.keys.auth)
   );
 }
 

@@ -7,5 +7,9 @@ await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 // No storage isolation between tests: start each one from an empty database.
 // Deleting calendars cascades to items and push subscriptions.
 beforeEach(async () => {
-  await env.DB.prepare("DELETE FROM calendars").run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM calendars"),
+    env.DB.prepare("DELETE FROM calendar_creations"),
+    env.DB.prepare("DELETE FROM throttle_salts"),
+  ]);
 });

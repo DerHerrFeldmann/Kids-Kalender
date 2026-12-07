@@ -1439,7 +1439,9 @@ function formatSyncTime(iso) {
 
 function syncStatusText() {
   const status = settledSyncState;
-  if (status === "unauthorized") return t("notice.unauthorized");
+  // The key was refused: the link was reset or the calendar deleted. A parent
+  // gets the new link from the other parent, a child from the parents.
+  if (status === "unauthorized") return t(isReadOnly() ? "notice.unauthorizedChild" : "notice.unauthorizedParent");
   if (status === "offline") {
     if (!isReadOnly()) return t("notice.offlineParent");
     const last = syncEngine.lastSyncAt();
@@ -1513,6 +1515,7 @@ function updateSyncUi() {
   document.getElementById("syncParentActions").hidden = !isParent;
   document.getElementById("syncKeyActions").hidden = !isParent;
   document.getElementById("syncLeaveGroup").hidden = !enabled;
+  document.getElementById("syncDeleteBtn").hidden = !isParent;
   renderSyncStatus(statusText, syncedAt);
   const role = readOnly ? "viewer" : enabled ? "parent" : "local";
   document.getElementById("syncHint").textContent = t(SYNC_HINTS[role]);
@@ -1569,15 +1572,24 @@ async function createOnlineCalendar() {
   // and overwrite the first one's keys.
   createBtn.disabled = true;
   setSyncNotice("notice.creating");
+  let failure = null;
   try {
     await syncEngine.createCalendar();
-  } catch {
-    setSyncNotice("notice.createFailed");
-    return;
+  } catch (err) {
+    failure = err;
   } finally {
     createBtn.disabled = false;
   }
-  setSyncNotice("notice.created");
+  if (!failure) {
+    setSyncNotice("notice.created");
+    return;
+  }
+  setSyncNotice("");
+  // 429: the server's per-network limit on new calendars (server/src/limits.js).
+  await askInfo({
+    title: t("dialog.create.failedTitle"),
+    text: t(failure.status === 429 ? "dialog.create.limitText" : "dialog.create.failedText"),
+  });
 }
 
 async function rotateKidsLink() {
@@ -1596,6 +1608,55 @@ async function rotateKidsLink() {
   setSyncNotice("");
   await shareSyncLink("kids");
   if (!syncNotice) setSyncNotice("notice.resetDone");
+}
+
+// The parent link is the only way in for parents (no accounts): resetting it
+// locks out every device that still has the old one, the other parent's too.
+// This device switches to the new key and offers it for sending right away.
+async function rotateParentLink() {
+  const ok = await askConfirm({
+    title: t("dialog.rotateParent.title"),
+    text: t("dialog.rotateParent.text"),
+    accept: t("dialog.rotate.accept"),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await syncEngine.rotateWriteKey();
+  } catch {
+    setSyncNotice("notice.resetFailed");
+    return;
+  }
+  setSyncNotice("");
+  await shareSyncLink("parent");
+  if (!syncNotice) setSyncNotice("notice.resetParentDone");
+}
+
+// Deletes the online calendar for everyone (data protection). Only once the
+// server confirmed does this device let go; a failure changes nothing here.
+async function deleteOnlineCalendar() {
+  const ok = await askConfirm({
+    title: t("dialog.deleteShared.title"),
+    text: t("dialog.deleteShared.text"),
+    accept: t("dialog.deleteShared.accept"),
+    danger: true,
+    kind: "sheet",
+  });
+  if (!ok) return;
+  const deleteBtn = document.getElementById("syncDeleteBtn");
+  deleteBtn.disabled = true;
+  try {
+    await syncEngine.deleteCalendar();
+  } catch {
+    await askInfo({ title: t("dialog.deleteShared.failedTitle"), text: t("dialog.deleteShared.failedText") });
+    return;
+  } finally {
+    deleteBtn.disabled = false;
+  }
+  // The server dropped this device's subscription with the calendar; this
+  // removes the browser's side and the local switch.
+  if (localStorage.getItem(PUSH_ENABLED_KEY) === "1") await disablePushNotifications();
+  setSyncNotice("notice.deleted");
 }
 
 async function leaveOnlineCalendar() {
@@ -1623,6 +1684,14 @@ async function handleIncomingSyncLink() {
   if (!link) return;
   let keepLink = false;
   try {
+    // A device whose key was refused (link reset, calendar deleted) is
+    // re-joined by the new link -- and the old link, opened again, is invalid
+    // rather than "already connected".
+    const rejected = syncEngine.isEnabled() && syncEngine.wasRejected();
+    if (rejected && syncEngine.key() === link.key) {
+      askInfo({ title: t("dialog.join.invalidTitle"), text: t("dialog.join.invalidText") });
+      return;
+    }
     const alreadyJoined =
       syncEngine.isEnabled() && (syncEngine.key() === link.key || syncEngine.readKey() === link.key);
     if (alreadyJoined) {
@@ -1638,12 +1707,11 @@ async function handleIncomingSyncLink() {
 
     const hasLocalData = Object.keys(state.entries).length > 0 || Object.keys(state.notes).length > 0;
     if (hasLocalData || syncEngine.isEnabled()) {
-      const ok = await askConfirm({
-        title: t("dialog.join.title"),
-        text: t("dialog.join.text"),
-        accept: t("dialog.join.accept"),
-        danger: true,
-      });
+      const ok = await askConfirm(
+        rejected
+          ? { title: t("dialog.rejoin.title"), text: t("dialog.rejoin.text"), accept: t("dialog.rejoin.accept"), danger: true }
+          : { title: t("dialog.join.title"), text: t("dialog.join.text"), accept: t("dialog.join.accept"), danger: true }
+      );
       if (!ok) return;
     }
     try {
@@ -1775,7 +1843,9 @@ async function enablePushNotifications() {
       // No half-state: a browser subscription the backend doesn't know about
       // would only get in the way of the next try.
       await subscription.unsubscribe().catch(() => {});
-      await askInfo({ title: t("dialog.push.failedTitle"), text: t("dialog.push.failedServer") });
+      // 413: the calendar has the most reminder devices the server allows.
+      const text = err?.status === 413 ? "dialog.push.failedFull" : "dialog.push.failedServer";
+      await askInfo({ title: t("dialog.push.failedTitle"), text: t(text) });
     }
   } finally {
     updateNotificationsUi();
@@ -1832,7 +1902,11 @@ function syncPushLanguage() {
 
 async function disablePushNotifications() {
   try {
-    const registration = await navigator.serviceWorker.ready;
+    // getRegistration() settles even without a service worker (then there is
+    // no subscription to drop); `ready` would wait forever and hold up the
+    // flags below -- and leaving or deleting the calendar behind them.
+    const sw = navigator.serviceWorker;
+    const registration = await (sw.getRegistration ? sw.getRegistration() : sw.ready);
     const subscription = await registration.pushManager.getSubscription();
     await subscription?.unsubscribe();
   } catch {
@@ -2856,9 +2930,32 @@ function openLanguagePicker() {
 function onLanguageChange() {
   render(); // month title, weekday row, day-cell labels, handover and stats
   updateSyncUi(); // role, status, hints, reminder footer
+  updatePrivacyUi();
   updatePaintModeButton();
   updateLanguageUi();
   syncPushLanguage();
+}
+
+// --- Datenschutz -------------------------------------------------------------
+// A read-only sheet saying plainly what the online calendar stores. The
+// static lines are data-i18n markup; this fills in what depends on state.
+
+// Mirrors CALENDAR_EXPIRE_DAYS in server/src/calendars.js: the cron deletes a
+// calendar nobody has opened for this many days. Keep both in step.
+const CALENDAR_EXPIRE_DAYS = 400;
+
+function updatePrivacyUi() {
+  document.getElementById("privacyStatus").textContent = t(
+    syncEngine.isEnabled() ? "privacy.statusShared" : "privacy.statusLocal"
+  );
+  document.getElementById("privacyExpire").textContent = t("privacy.expire", { count: CALENDAR_EXPIRE_DAYS });
+}
+
+function openPrivacy() {
+  updatePrivacyUi();
+  const dialog = document.getElementById("privacyDialog");
+  dialog.showModal();
+  dialog.focus();
 }
 
 function initLanguage() {
@@ -2978,7 +3075,10 @@ function init() {
   document.getElementById("shareParentLinkBtn").addEventListener("click", () => shareSyncLink("parent"));
   document.getElementById("shareKidsLinkBtn").addEventListener("click", () => shareSyncLink("kids"));
   document.getElementById("rotateKidsLinkBtn").addEventListener("click", rotateKidsLink);
+  document.getElementById("rotateParentLinkBtn").addEventListener("click", rotateParentLink);
+  document.getElementById("syncDeleteBtn").addEventListener("click", deleteOnlineCalendar);
   document.getElementById("syncLeaveBtn").addEventListener("click", leaveOnlineCalendar);
+  document.getElementById("privacyBtn").addEventListener("click", openPrivacy);
   syncEngine.start();
   document.getElementById("exportBtn").addEventListener("click", exportBackup);
   document.getElementById("restoreBtn").addEventListener("click", triggerRestore);

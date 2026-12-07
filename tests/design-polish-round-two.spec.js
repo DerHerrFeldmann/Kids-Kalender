@@ -37,7 +37,8 @@ test("the notes hint is not flush against the calendar card", async ({ page }) =
 });
 
 // Migrated with the settings sheet: the leave row no longer floats between
-// sections — it is the only row of its own group, the last one in the sheet.
+// sections — it sits in the destructive group, the last one in the sheet,
+// alone except for a parent's red "Gemeinsamen Kalender löschen…" above it.
 test("the leave button sits in a group of its own, last in the sheet", async ({ page }) => {
   await open(page);
   await page.click("#settingsBtn");
@@ -46,11 +47,12 @@ test("the leave button sits in a group of its own, last in the sheet", async ({ 
     const btn = document.getElementById("syncLeaveBtn");
     const group = btn.closest(".group");
     return {
-      rows: group.querySelectorAll(".row").length,
+      rows: [...group.querySelectorAll(".row")].filter((row) => !row.hidden).map((row) => row.id),
+      all: [...group.querySelectorAll(".row")].map((row) => row.id),
       last: group === [...document.querySelectorAll("#settingsDialog .group")].pop(),
     };
   });
-  expect(r).toEqual({ rows: 1, last: true });
+  expect(r).toEqual({ rows: ["syncLeaveBtn"], all: ["syncDeleteBtn", "syncLeaveBtn"], last: true });
 });
 
 test("settings section headings rank below the dialog title", async ({ page }) => {

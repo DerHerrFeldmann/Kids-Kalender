@@ -1,18 +1,18 @@
 import {
-  MAX_CHANGES_PER_REQUEST,
   applyChanges,
   authenticate,
   createCalendar,
+  deleteCalendar,
   deleteExpiredCalendars,
   listChanges,
   rotateKey,
   setHandovers,
 } from "./calendars.js";
+import { MAX_BODY_BYTES, MAX_CHANGES_PER_REQUEST, MAX_PUSH_SUBSCRIPTIONS_PER_CALENDAR } from "./limits.js";
 import { runCountdown } from "./push.js";
+import { countCreation, purgeThrottle } from "./throttle.js";
 import { isValidSubscription, normalizeItemValue, normalizeLang, sanitizeHandovers } from "./validate.js";
 import { isWellFormedKey, json, sha256Hex } from "./util.js";
-
-const MAX_BODY_BYTES = 256 * 1024;
 
 function corsHeaders(env, request) {
   const origin = request.headers.get("Origin");
@@ -28,17 +28,24 @@ function corsHeaders(env, request) {
 }
 
 class HttpError extends Error {
-  constructor(status, code, extra) {
+  constructor(status, code, extra, headers) {
     super(code);
     this.status = status;
     this.code = code;
     this.extra = extra;
+    this.headers = headers;
   }
 }
 
 async function readJsonBody(request) {
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "body_too_large");
+  // A declared size over the limit is refused without reading the body;
+  // the real byte count (not UTF-16 characters) is checked either way.
+  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY_BYTES) {
+    throw new HttpError(413, "body_too_large");
+  }
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > MAX_BODY_BYTES) throw new HttpError(413, "body_too_large");
+  const text = new TextDecoder().decode(bytes);
   try {
     const body = JSON.parse(text);
     if (body === null || typeof body !== "object" || Array.isArray(body)) throw new Error("not an object");
@@ -58,7 +65,11 @@ async function requireCalendar(env, request, { write = false } = {}) {
   return calendar;
 }
 
-async function handleCreateCalendar(env) {
+async function handleCreateCalendar(env, request) {
+  const retryAfter = await countCreation(env, request.headers.get("CF-Connecting-IP"));
+  if (retryAfter !== null) {
+    throw new HttpError(429, "too_many_calendars", undefined, { "Retry-After": String(retryAfter) });
+  }
   return { status: 201, body: await createCalendar(env) };
 }
 
@@ -102,6 +113,14 @@ async function handleRotateKey(env, request) {
   return { status: 200, body: body.which === "read" ? { readKey: key } : { writeKey: key } };
 }
 
+// Deletes the calendar for everyone (items and push subscriptions cascade);
+// both keys stop working at once, other devices then get 401.
+async function handleDeleteCalendar(env, request) {
+  const calendar = await requireCalendar(env, request, { write: true });
+  await deleteCalendar(env, calendar.id);
+  return { status: 200, body: { ok: true } };
+}
+
 async function handlePostHandovers(env, request) {
   const calendar = await requireCalendar(env, request, { write: true });
   const body = await readJsonBody(request);
@@ -121,6 +140,15 @@ async function handleSubscribePush(env, request) {
   const body = await readJsonBody(request);
   if (!isValidSubscription(body.subscription)) throw new HttpError(400, "invalid_subscription");
   const id = (await sha256Hex(body.subscription.endpoint)).slice(0, 32);
+  const { others } = await env.DB.prepare(
+    "SELECT COUNT(*) AS others FROM push_subscriptions WHERE calendar_id = ?1 AND id <> ?2"
+  )
+    .bind(calendar.id, id)
+    .first();
+  if (others >= MAX_PUSH_SUBSCRIPTIONS_PER_CALENDAR) throw new HttpError(413, "too_many_subscriptions");
+  // Only what sending needs: extra fields would be stored unchecked otherwise.
+  const { endpoint, keys } = body.subscription;
+  const stored = { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
   await env.DB.prepare(
     `INSERT INTO push_subscriptions (id, calendar_id, subscription, created_at, lang)
      VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 'en'))
@@ -129,7 +157,7 @@ async function handleSubscribePush(env, request) {
        last_notified_slot = CASE WHEN push_subscriptions.calendar_id = excluded.calendar_id
                                  THEN push_subscriptions.last_notified_slot END`
   )
-    .bind(id, calendar.id, JSON.stringify(body.subscription), new Date().toISOString(), normalizeLang(body.lang))
+    .bind(id, calendar.id, JSON.stringify(stored), new Date().toISOString(), normalizeLang(body.lang))
     .run();
   return { status: 200, body: { id } };
 }
@@ -163,7 +191,8 @@ async function handleUnsubscribePush(env, request) {
 }
 
 const ROUTES = {
-  "POST /api/calendars": (env) => handleCreateCalendar(env),
+  "POST /api/calendars": handleCreateCalendar,
+  "POST /api/calendar/delete": handleDeleteCalendar,
   "GET /api/changes": handleGetChanges,
   "POST /api/changes": handlePostChanges,
   "POST /api/keys/rotate": handleRotateKey,
@@ -186,7 +215,7 @@ export default {
       return json(body, status, { ...cors, "Cache-Control": "no-store" });
     } catch (err) {
       if (err instanceof HttpError) {
-        return json({ error: err.code, ...err.extra }, err.status, cors);
+        return json({ error: err.code, ...err.extra }, err.status, { ...cors, ...err.headers });
       }
       console.error("unhandled error", err);
       return json({ error: "internal_error" }, 500, cors);
@@ -200,5 +229,6 @@ export default {
     const now = new Date(event.scheduledTime ?? Date.now());
     await runCountdown(env, { now, slot: `${now.toISOString().slice(0, 10)}:${event.cron}` });
     await deleteExpiredCalendars(env, now);
+    await purgeThrottle(env, now);
   },
 };

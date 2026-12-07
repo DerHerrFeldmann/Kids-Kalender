@@ -1,8 +1,8 @@
+import { MAX_ITEMS_PER_CALENDAR } from "./limits.js";
 import { generateKey, sha256Hex } from "./util.js";
 
-export const MAX_CHANGES_PER_REQUEST = 200;
-export const MAX_ITEMS_PER_CALENDAR = 10000;
 const ACTIVITY_REFRESH_MS = 24 * 60 * 60 * 1000;
+// Documented to users in the app's privacy sheet (CALENDAR_EXPIRE_DAYS in app.js).
 export const CALENDAR_EXPIRE_DAYS = 400;
 
 function parseRow(row) {
@@ -134,6 +134,14 @@ export async function setHandovers(env, calendarId, handovers, now = new Date())
   await env.DB.prepare("UPDATE calendars SET handovers = ?2, handovers_synced_at = ?3 WHERE id = ?1")
     .bind(calendarId, JSON.stringify(handovers), now.toISOString())
     .run();
+}
+
+/**
+ * Deletes a calendar for good. Its items and push subscriptions go with it:
+ * D1 enforces foreign keys, so ON DELETE CASCADE applies (covered by a test).
+ */
+export async function deleteCalendar(env, calendarId) {
+  await env.DB.prepare("DELETE FROM calendars WHERE id = ?1").bind(calendarId).run();
 }
 
 export async function deleteExpiredCalendars(env, now = new Date()) {

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { MAX_CHANGES_PER_REQUEST } from "../src/calendars.js";
+import { MAX_CHANGES_PER_REQUEST } from "../src/limits.js";
 import { ORIGIN, api, day, newCalendar, read, write } from "./helpers.js";
 
 describe("routing, CORS and errors", () => {
