@@ -20,7 +20,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.49 5.27 10.57 3 13.43 3 13.51 5.27 15.7 6.18 17.35 4.63 19.37 6.65 17.82 8.3 18.73 10.49 21 10.57 21 13.43 18.73 13.51 17.82 15.7 19.37 17.35 17.35 19.37 15.7 17.82 13.51 18.73 13.43 21 10.57 21 10.49 18.73 8.3 17.82 6.65 19.37 4.63 17.35 6.18 15.7 5.27 13.51 3 13.43 3 10.57 5.27 10.49 6.18 8.3 4.63 6.65 6.65 4.63 8.3 6.18Z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
       <div class="topbar-end">
-        <button id="paintModeBtn" class="bar-text-btn" aria-label="Select multiple days" data-i18n-aria-label="aria.selectDays" aria-pressed="false">Select</button>
+        <!-- The visible word ("Select"/"Done") is the accessible name, so voice
+             control's "Tap Done" works (WCAG 2.5.3); what it does is the
+             description. -->
+        <button id="paintModeBtn" class="bar-text-btn" aria-describedby="paintModeDesc" aria-pressed="false">Select</button>
+        <span id="paintModeDesc" data-i18n="aria.selectDays" hidden>Select multiple days</span>
         <button id="shareBtn" class="icon-btn" aria-label="Share" data-i18n-aria-label="aria.share">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5V3.5"/><path d="M8.5 7 12 3.5 15.5 7"/><path d="M9 9.5H7.5a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-7.5a2 2 0 0 0-2-2H15"/></svg>
         </button>
@@ -43,8 +47,12 @@
 
       <div id="calendarViewport" class="calendar-viewport">
         <div id="calendarCard" class="calendar-card">
-          <div class="weekday-row" id="weekdayRow"></div>
-          <div class="day-grid" id="dayGrid"></div>
+          <!-- Every day's label already starts with its weekday, so the
+               column heads are visual only. The days are one group named
+               after the month: a screen reader hears "August 2026" when
+               entering it. -->
+          <div class="weekday-row" id="weekdayRow" aria-hidden="true"></div>
+          <div class="day-grid" id="dayGrid" role="group" aria-labelledby="monthTitle"></div>
         </div>
       </div>
 
@@ -231,7 +239,9 @@
         <h2 id="privacyDialogTitle" data-i18n="settings.privacy">Privacy</h2>
         <button type="submit" id="privacyDoneBtn" class="primary-btn" data-i18n="nav.done">Done</button>
       </div>
-      <div class="sheet-body">
+      <!-- Only text: focusable so it can be scrolled with the keyboard
+           (WCAG 2.1.1) where it doesn't fit (long languages, small phones). -->
+      <div class="sheet-body" tabindex="0" role="region" aria-labelledby="privacyDialogTitle">
         <section class="group">
           <div class="group-card">
             <p class="row info-row" id="privacyStatus"></p>

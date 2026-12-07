@@ -334,6 +334,14 @@ html {
   outline-color: var(--cell-first-ink, var(--p2-ink));
 }
 
+/* Focus handed back after a sheet closed by a tap (app.js,
+   focusQuietlyAfterPointer()): WebKit would ring it although nobody used a
+   keyboard. The class goes with the next key press. !important: it must beat
+   every control's own :focus-visible ring, whatever its specificity. */
+.quiet-focus:focus-visible {
+  outline: none !important;
+}
+
 .icon-btn svg {
   width: 22px;
   height: 22px;
@@ -730,11 +738,13 @@ body.a11y-aids .day-cell.both .note-dot {
   padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  /* Above the day numbers, owner marks and note dots (z-index 2-3) that
+     scroll underneath; at 1 they painted crisply over the bar. */
+  z-index: 10;
   border-top: 0.5px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  -webkit-backdrop-filter: saturate(120%) blur(20px);
+  backdrop-filter: saturate(120%) blur(20px);
 }
 
 #todayBtn {
@@ -1187,6 +1197,13 @@ dialog::backdrop {
   padding: var(--space-2) var(--space-4) calc(var(--space-4) * 3);
 }
 
+/* A text-only body (Privacy, a viewer's note) is a tab stop so it can be
+   scrolled with the keyboard; ring inside, the sheet clips outside it. */
+.sheet-body:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
 /* Only after a visible group: a kid's device hides the first one. */
 .group:not([hidden]) ~ .group {
   margin-top: calc(var(--space-2) * 3);
@@ -1602,51 +1619,20 @@ body.a11y-aids .day-cell {
   }
 }
 
-/* This is a phone calendar; the grid/chrome is designed for a tall, narrow
-   layout and has no landscape variant. Since neither iOS Safari nor the web
-   app manifest support actually locking screen orientation, fake it: render
-   <html> as if the viewport were still portrait-shaped, then rotate that box
-   back onto the real (landscape) viewport so the app keeps its normal layout
-   instead of reflowing into a broken wide/short one. Only handles rotating
-   the phone one way (the far more common one, e.g. mute switch ending up on
-   top); rotating the other way leaves the app upside down rather than
-   reflowed, which is the accepted tradeoff of this CSS-only technique.
-   Gated on (hover: none) and (pointer: coarse), not just orientation, so it
-   only ever applies on an actual touchscreen phone -- a desktop/laptop
-   browser window that happens to be wider than tall (landscape by the same
-   media-feature test) must never get its <html> rotated.
-   Placed at the very end of the file (rather than near .app's own rule) so
-   its overrides of later, equal-specificity rules like .brush-bar's
-   position:sticky reliably win the cascade regardless of where in the file
-   those original rules happen to live. */
+/* Landscape on a phone. The app used to fake a portrait lock here (rotating
+   <html> back by 90deg), which left everything sideways for anyone whose
+   iPhone is mounted in landscape, e.g. on a wheelchair: WCAG 1.3.4
+   Orientation (AA). Now landscape shows the same portrait layout as a centred
+   column that scrolls vertically; the toolbar stays pinned at the bottom
+   (position: sticky) and the side safe areas (notch, rounded corners, at
+   most ~60px) fall into the margins of an 844px-wide screen. Sheets already
+   stop at 640px.
+   Gated on (hover: none) and (pointer: coarse), not just orientation, so a
+   desktop browser window that is wider than tall keeps its layout. */
 @media screen and (orientation: landscape) and (hover: none) and (pointer: coarse) {
-  html {
-    position: fixed;
-    top: 100%;
-    left: 0;
-    width: 100vh;
-    height: 100vw;
-    transform: rotate(-90deg);
-    transform-origin: left top;
-    overflow-x: hidden;
-  }
-
-  /* 100dvh always resolves against the real (landscape) viewport, not
-     against html's rotated portrait-shaped box above, so .app would only
-     fill a fraction of it — pin it to html's own (now correct) height instead. */
   .app {
-    min-height: 100%;
-  }
-
-  /* position: sticky's "stick to the bottom of the scrollport" is computed
-     against the real (landscape) viewport too, not html's rotated box, so
-     the brush bar sticks to a point that no longer matches its actual
-     flex-column position — visually overlapping the content above it
-     instead of sitting below it. Falling back to its normal flow position
-     is the safe option; nothing on this single screen's worth of content
-     actually needs it pinned while rotated. */
-  .brush-bar {
-    position: static;
+    width: min(100%, 430px);
+    margin-inline: auto;
   }
 }
 

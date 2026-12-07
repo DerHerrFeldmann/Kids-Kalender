@@ -74,15 +74,24 @@ test("navigation bar: gear left, then 'Auswählen' and share on the right; no gr
   expect(share.x + share.width).toBeGreaterThan(390 - 24);
 });
 
-test("'Auswählen' toggles to 'Fertig' and back; aria-label stays constant", async ({ page }) => {
+// Migrated deliberately: this used to assert a constant aria-label "Mehrere
+// Tage auswählen". That broke WCAG 2.5.3 (Label in Name): a voice-control
+// user saying "Tippe auf Fertig" found no control named "Fertig". Now the
+// visible word is the accessible name and the purpose is the (constant)
+// description.
+test("'Auswählen' toggles to 'Fertig' and back; the name is the visible word, the purpose its description", async ({ page }) => {
   await seed(page);
   const btn = page.locator("#paintModeBtn");
-  await expect(btn).toHaveAttribute("aria-label", "Mehrere Tage auswählen");
+  await expect(btn).not.toHaveAttribute("aria-label", /./);
+  await expect(btn).toHaveAccessibleName("Auswählen");
+  await expect(btn).toHaveAccessibleDescription("Mehrere Tage auswählen");
   await expect(btn).toHaveAttribute("aria-pressed", "false");
   await btn.click();
   await expect(btn).toHaveText("Fertig");
   await expect(btn).toHaveAttribute("aria-pressed", "true");
-  await expect(btn).toHaveAttribute("aria-label", "Mehrere Tage auswählen");
+  await expect(btn).toHaveAccessibleName("Fertig");
+  await expect(btn).toHaveAccessibleDescription("Mehrere Tage auswählen");
+  await expect(page.getByRole("button", { name: "Fertig", exact: true })).toBeVisible();
   await btn.click();
   await expect(btn).toHaveText("Auswählen");
   await expect(btn).toHaveAttribute("aria-pressed", "false");

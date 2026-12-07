@@ -18,6 +18,11 @@ function inlineSign() {
   return isRtl() ? -1 : 1;
 }
 
+/** A day of the month in the active locale's digits ("14", or "١٤" on an ar-EG device), the same digits the cell's spoken label and the month title use: a voice-control user says what they see (WCAG 2.5.3). */
+function formatDayNumber(date) {
+  return new Intl.NumberFormat(locale(), { useGrouping: false }).format(date.getDate());
+}
+
 /** Monday-first short weekday names ("Mo", "Di", … / "Mon", "Tue", …), without the abbreviation dot some locales add. Where the "short" form is really the full name (Arabic: "الأربعاء"), the narrow one ("ر") as in iOS Calendar: seven full names don't fit a phone's columns. */
 function weekdaySymbols() {
   // 1 January 2024 was a Monday.
@@ -742,7 +747,7 @@ function buildDayCell(date, current, todayKey, readOnly) {
   applyOwnerVisual(cell, date, info);
   const num = document.createElement("span");
   num.className = "num";
-  num.textContent = String(date.getDate());
+  num.textContent = formatDayNumber(date);
   cell.appendChild(num);
   if (hasNote) {
     const dot = document.createElement("span");
@@ -776,6 +781,8 @@ function fillWeekdayRow(container) {
 function buildCardContent(month) {
   const card = document.createElement("div");
   card.className = "calendar-card";
+  // A picture of the next month while it slides in: not focusable, not read.
+  card.inert = true;
 
   const weekdayRow = document.createElement("div");
   weekdayRow.className = "weekday-row";
@@ -861,7 +868,9 @@ function render() {
   // via Space), silently stranding focus at <body> (WCAG 2.4.3). Remember
   // which date was focused so it can be re-focused once the new cell for
   // that date exists.
-  const focusedDate = document.activeElement?.closest?.(".day-cell")?.dataset.date;
+  const focusedCell = document.activeElement?.closest?.(".day-cell");
+  const focusedDate = focusedCell?.dataset.date;
+  const focusWasQuiet = Boolean(focusedCell?.classList.contains("quiet-focus"));
   grid.innerHTML = "";
   grid.classList.toggle("paint-mode", paintModeActive);
   const todayKey = dateKey(new Date());
@@ -935,7 +944,8 @@ function render() {
   }
 
   if (focusedDate) {
-    grid.querySelector(`[data-date="${focusedDate}"]`)?.focus();
+    const cell = grid.querySelector(`[data-date="${focusedDate}"]`);
+    if (cell) focusQuietlyAfterPointer(cell, focusWasQuiet);
   }
 
   refreshChrome();
@@ -1134,7 +1144,7 @@ function drawCalendarToCanvas(canvas) {
     ctx.font = canvasFont(600, 24);
     ctx.textAlign = "start";
     ctx.textBaseline = "top";
-    ctx.fillText(String(date.getDate()), startX, y + 8);
+    ctx.fillText(formatDayNumber(date), startX, y + 8);
     if (cellInfo.owner !== "none" && a11yAidsOn()) {
       // Same cue as .owner-mark in the app: initials over the base fill,
       // well left of the (split) note dot.
@@ -1297,11 +1307,67 @@ function syncApply(items, { replace = false, force = false } = {}) {
   return true;
 }
 
+// --- Focus return -------------------------------------------------------------
+// Closing a sheet or alert puts focus back on the control that opened it
+// (WCAG 2.4.3), so keyboard and VoiceOver users continue where they were.
+// Chromium restores the previously focused element by itself, but WebKit
+// doesn't focus a button on a tap, so there is nothing to restore to on an
+// iPhone: the opener is remembered explicitly. `returnTo` is an element or a
+// function finding it at close time (a day cell is rebuilt by render()).
+//
+// After a tap the returned focus is "quiet": WebKit draws :focus-visible on
+// any script focus, which would ring the gear or the day after every touch.
+// .quiet-focus hides the ring until the next key press (VoiceOver draws its
+// own cursor, so it isn't affected); closing with Escape/Enter keeps it.
+const dialogReturnFocus = new WeakMap();
+let lastInputWasPointer = false;
+
+function trackInputModality() {
+  document.addEventListener("pointerdown", () => (lastInputWasPointer = true), true);
+  document.addEventListener(
+    "keydown",
+    () => {
+      lastInputWasPointer = false;
+      document.activeElement?.classList.remove("quiet-focus");
+    },
+    true
+  );
+}
+
+/** Focuses `el` the way the user's last input warrants (see .quiet-focus above). */
+function focusQuietlyAfterPointer(el, quiet = lastInputWasPointer) {
+  if (quiet) {
+    el.classList.add("quiet-focus");
+    el.addEventListener("blur", () => el.classList.remove("quiet-focus"), { once: true });
+  }
+  el.focus({ preventScroll: true });
+}
+
+function showModalFrom(dialog, returnTo = document.activeElement) {
+  dialogReturnFocus.set(dialog, typeof returnTo === "function" ? returnTo : () => returnTo);
+  dialog.showModal();
+}
+
+function returnFocusAfterClose(dialog) {
+  let target = dialogReturnFocus.get(dialog)?.();
+  // Opened from a dialog that has closed since (an alert asked from a sheet
+  // that is gone now): hand on to that dialog's opener.
+  for (let hops = 0; target?.closest?.("dialog:not([open])") && hops < 4; hops++) {
+    target = dialogReturnFocus.get(target.closest("dialog"))?.();
+  }
+  if (!target?.isConnected || target === document.body || target.disabled) return;
+  // Another dialog opened meanwhile (e.g. an error alert after a share):
+  // it keeps the focus; its own close brings it back here.
+  const open = [...document.querySelectorAll("dialog[open]")];
+  if (open.length && !open.some((d) => d.contains(target))) return;
+  focusQuietlyAfterPointer(target);
+}
+
 function showDialogAndWait(dialog) {
   return new Promise((resolve) => {
     dialog.returnValue = "";
     dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
-    dialog.showModal();
+    showModalFrom(dialog);
     dialog.focus();
   });
 }
@@ -1950,7 +2016,7 @@ function openSettings() {
   setSyncNotice(recoveredKeyNotice);
   recoveredKeyNotice = "";
   const dialog = document.getElementById("settingsDialog");
-  dialog.showModal();
+  showModalFrom(dialog, document.getElementById("settingsBtn"));
   // Avoid auto-focusing the name text input (default first-focusable
   // behaviour of showModal()), which would pop the mobile keyboard over
   // the backup/restore actions. Focus the dialog itself instead.
@@ -2104,7 +2170,18 @@ function openNoteDialog(date) {
   const deleteBtn = document.getElementById("noteDeleteBtn");
   deleteBtn.hidden = readOnly || !note;
   document.getElementById("noteDeleteGroup").hidden = deleteBtn.hidden;
-  dialog.showModal();
+  // A viewer's sheet holds only text: focusable so a long note can be
+  // scrolled with the keyboard.
+  const body = dialog.querySelector(".note-body");
+  if (readOnly) {
+    body.tabIndex = 0;
+    body.setAttribute("role", "region");
+    body.setAttribute("aria-labelledby", "noteDialogTitle");
+  } else {
+    for (const attr of ["tabindex", "role", "aria-labelledby"]) body.removeAttribute(attr);
+  }
+  const key = dateKey(date);
+  showModalFrom(dialog, () => document.querySelector(`#dayGrid [data-date="${key}"]`));
   // The field autofocuses for editing; a viewer has nothing to type into.
   if (readOnly) dialog.focus();
   else trackNoteViewport(dialog);
@@ -2346,7 +2423,7 @@ function handleIncomingShare() {
   );
   const dialog = document.getElementById("importDialog");
   dialog.returnValue = "";
-  dialog.showModal();
+  showModalFrom(dialog);
   dialog.focus();
 }
 
@@ -2376,7 +2453,7 @@ function openShareDialog() {
   const dialog = document.getElementById("shareDialog");
   dialog.returnValue = "";
   document.getElementById("shareDialogTitle").textContent = t("share.titleMonth", { month: monthTitle(state.displayedMonth) });
-  dialog.showModal();
+  showModalFrom(dialog, document.getElementById("shareBtn"));
   // Avoid auto-focusing "Als Bild" (default first-focusable behaviour of
   // showModal()), which draws a :focus-visible ring around it even though
   // the user never interacted with it - focus the dialog itself instead,
@@ -2588,6 +2665,17 @@ function slideToMonth(delta, fromDx = 0, existingPeekCard = null) {
     card.removeEventListener("transitionend", onEnd);
     finish();
   });
+}
+
+/** Arrow keys move between days the way the month is drawn: left/right one day (mirrored in RTL, where the week runs from the right), up/down one week. Tab still visits every day; the arrows are a shortcut, not a roving tabindex, so nothing that tabs through the grid changes. */
+function onDayGridArrowKey(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const step = { ArrowLeft: -inlineSign(), ArrowRight: inlineSign(), ArrowUp: -7, ArrowDown: 7 }[event.key];
+  const cells = [...event.currentTarget.children];
+  const index = cells.indexOf(event.target);
+  if (!step || index === -1) return;
+  event.preventDefault();
+  cells[index + step]?.focus();
 }
 
 /** Jumps straight back to the month containing today, from however many months away — the "Heute" affordance. */
@@ -2848,7 +2936,7 @@ function initA11yAids() {
   });
 }
 
-/** "Auswählen" / "Fertig": the select-mode toggle names what a tap does next. The aria-label stays "Mehrere Tage auswählen"; aria-pressed carries the state. */
+/** "Auswählen" / "Fertig": the select-mode toggle names what a tap does next. That visible word is also its accessible name (WCAG 2.5.3, see index.html); "Mehrere Tage auswählen" is its description and aria-pressed carries the state. */
 function updatePaintModeButton() {
   document.getElementById("paintModeBtn").textContent = t(paintModeActive ? "nav.done" : "nav.select");
 }
@@ -2935,7 +3023,7 @@ function onLanguageListKeydown(event) {
 function openLanguagePicker() {
   updateLanguageUi();
   const dialog = document.getElementById("languageDialog");
-  dialog.showModal();
+  showModalFrom(dialog, document.getElementById("languageBtn"));
   dialog.focus();
 }
 
@@ -2967,7 +3055,7 @@ function updatePrivacyUi() {
 function openPrivacy() {
   updatePrivacyUi();
   const dialog = document.getElementById("privacyDialog");
-  dialog.showModal();
+  showModalFrom(dialog, document.getElementById("privacyBtn"));
   dialog.focus();
 }
 
@@ -3022,6 +3110,7 @@ function init() {
     document.getElementById("paintModeHint").hidden = !paintModeActive;
   });
   document.getElementById("undoBtn").addEventListener("click", undoLastAction);
+  document.getElementById("dayGrid").addEventListener("keydown", onDayGridArrowKey);
 
   document.getElementById("p1Brush").addEventListener("click", () => setActiveBrush("p1"));
   document.getElementById("p2Brush").addEventListener("click", () => setActiveBrush("p2"));
@@ -3096,6 +3185,16 @@ function init() {
   document.getElementById("exportBtn").addEventListener("click", exportBackup);
   document.getElementById("restoreBtn").addEventListener("click", triggerRestore);
   document.getElementById("restoreInput").addEventListener("change", handleRestoreFile);
+  // Focus goes back the moment a dialog loses its `open` attribute (a
+  // microtask), not on its "close" event: that comes a task later, by when
+  // the user may have moved on, or the same alert may be open again.
+  trackInputModality();
+  const closedDialogs = new MutationObserver((records) => {
+    for (const { target } of records) if (!target.open) returnFocusAfterClose(target);
+  });
+  for (const dialog of document.querySelectorAll("dialog")) {
+    closedDialogs.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+  }
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").then((registration) => {
