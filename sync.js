@@ -38,10 +38,14 @@ class SyncError extends Error {
   }
 }
 
-// Key order must not matter when deciding whether two values are equal.
+// JSON with sorted keys: key order must not matter when deciding whether two
+// values are equal. Otherwise as on the wire: an array stays an array (not
+// {"0":...}), undefined members are left out, undefined in an array is null.
 function stableStringify(value) {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v ?? null)).join(",")}]`;
   return `{${Object.keys(value)
+    .filter((k) => value[k] !== undefined)
     .sort()
     .map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`)
     .join(",")}}`;
@@ -71,6 +75,12 @@ function emptyConfig() {
     // key -> stableStringify(value) of a change the server refused as
     // invalid (see pushChunk); not sent again unless the value changes.
     refused: {},
+    // key -> [stableStringify(value), ...] of changes sent whose answer
+    // never arrived (offline mid-request, app closed): the server may hold
+    // any of them, or still the base. Until that is settled the key counts
+    // as unsent, so the next push asks the server (see pushChunk/push).
+    // At most one entry per distinct value sent while unanswered.
+    inflight: {},
   };
 }
 
@@ -172,16 +182,23 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
 
   // A local value the server refused as invalid (see pushChunk).
   function isRefused(cfg, snapshot, key) {
-    return cfg.refused[key] === stableStringify(snapshot[key] ?? null);
+    return cfg.refused[key] !== undefined && cfg.refused[key] === stableStringify(snapshot[key] ?? null);
+  }
+
+  // Not (known to be) on the server: changed since the last sync, or sent
+  // without an answer -- even if changed back since (a day cleared again,
+  // an undo), as the server may hold what was sent.
+  function isUnsent(cfg, snapshot, key) {
+    return key in cfg.inflight || !sameValue(snapshot[key], cfg.base[key]);
   }
 
   function localChanges(cfg, snapshot) {
-    const keys = new Set([...Object.keys(snapshot), ...Object.keys(cfg.base)]);
+    const keys = new Set([...Object.keys(snapshot), ...Object.keys(cfg.base), ...Object.keys(cfg.inflight)]);
     const changes = [];
     for (const key of keys) {
       const value = snapshot[key] ?? null;
       if (isRefused(cfg, snapshot, key)) continue;
-      if (!sameValue(value, cfg.base[key])) {
+      if (isUnsent(cfg, snapshot, key)) {
         changes.push({ key, value, baseRev: cfg.revs[key] ?? 0 });
       }
     }
@@ -195,6 +212,30 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     // on the deletion's revision, or the server sees it as a conflict.
     cfg.revs[change.key] = rev;
     delete cfg.refused[change.key];
+    delete cfg.inflight[change.key];
+  }
+
+  // Returns whether anything was added. Replaces the lists rather than
+  // pushing into them: pushChunk restores from a shallow copy.
+  function markInflight(cfg, chunk) {
+    let added = false;
+    for (const { key, value } of chunk) {
+      const sent = stableStringify(value);
+      const known = cfg.inflight[key] ?? [];
+      if (!known.includes(sent)) {
+        cfg.inflight[key] = [...known, sent];
+        added = true;
+      }
+    }
+    return added;
+  }
+
+  // A conflict with a write of this device whose answer was lost: the
+  // server applied it after all. Not a conflict to ask the user about.
+  // (Another device writing the very same value meanwhile looks the same;
+  // both parents wanted that value, so nothing is lost by not asking.)
+  function isOwnLostWrite(cfg, conflict) {
+    return Boolean(cfg.inflight[conflict.key]?.includes(stableStringify(conflict.value)));
   }
 
   // The server refuses a whole chunk (400 invalid_change, naming the change
@@ -204,34 +245,62 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
   // only (cfg.refused) and the rest of the chunk is sent again without it.
   async function pushChunk(cfg, chunk, force) {
     let res;
+    const inflightBefore = { ...cfg.inflight };
     for (;;) {
+      // Saved before the request: if its answer is lost, the next run knows.
+      if (markInflight(cfg, chunk)) saveIfCurrent(cfg);
       try {
         res = await request("POST", "/api/changes", cfg.key, { changes: chunk, ...(force ? { force: true } : {}) });
         break;
       } catch (err) {
+        // An answer arrived (an error status): the server applied nothing.
+        if (!(err instanceof SyncError && err.kind === "offline")) cfg.inflight = { ...inflightBefore };
         const index = err instanceof SyncError && err.detail?.error === "invalid_change" ? err.detail.index : undefined;
-        if (!Number.isInteger(index) || !chunk[index]) throw err;
+        if (!Number.isInteger(index) || !chunk[index]) {
+          saveIfCurrent(cfg);
+          throw err;
+        }
         // No key or value in the log: both are the family's data.
         console.warn("sync: the server refused a change; it stays on this device only");
         cfg.refused[chunk[index].key] = stableStringify(chunk[index].value);
-        saveIfCurrent(cfg);
         chunk = chunk.filter((_, i) => i !== index);
-        if (chunk.length === 0) return [];
+        if (chunk.length === 0) {
+          saveIfCurrent(cfg);
+          return [];
+        }
       }
     }
     const applied = new Set(res.applied);
     for (const change of chunk) if (applied.has(change.key)) recordApplied(cfg, change, res.rev);
+    // What this request sent for a conflicting key is known not to be applied.
+    for (const { key } of res.conflicts) {
+      if (inflightBefore[key]) cfg.inflight[key] = inflightBefore[key];
+      else delete cfg.inflight[key];
+    }
     saveIfCurrent(cfg);
     return res.conflicts;
+  }
+
+  async function pushAll(cfg, changes, force) {
+    const conflicts = [];
+    for (let i = 0; i < changes.length; i += CHUNK_SIZE) {
+      conflicts.push(...(await pushChunk(cfg, changes.slice(i, i + CHUNK_SIZE), force)));
+    }
+    return conflicts;
   }
 
   async function push(cfg) {
     const changes = localChanges(cfg, adapter.snapshot());
     const mine = new Map(changes.map((c) => [c.key, c.value]));
+    // This device's own earlier write is in the way: send the current value
+    // on top of it, without asking. Anything else is a real conflict.
     const conflicts = [];
-    for (let i = 0; i < changes.length; i += CHUNK_SIZE) {
-      conflicts.push(...(await pushChunk(cfg, changes.slice(i, i + CHUNK_SIZE), false)));
+    const own = [];
+    for (const c of await pushAll(cfg, changes, false)) {
+      if (isOwnLostWrite(cfg, c)) own.push({ key: c.key, value: mine.get(c.key) ?? null, baseRev: c.rev });
+      else conflicts.push(c);
     }
+    conflicts.push(...(await pushAll(cfg, own, false)));
     if (conflicts.length === 0) return;
 
     const choice = await adapter.resolveConflicts(
@@ -246,9 +315,7 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
     } else {
       // Keep mine: re-send on top of the revision we just learned about.
       const retry = conflicts.map((c) => ({ key: c.key, value: mine.get(c.key) ?? null, baseRev: c.rev }));
-      for (let i = 0; i < retry.length; i += CHUNK_SIZE) {
-        await pushChunk(cfg, retry.slice(i, i + CHUNK_SIZE), true);
-      }
+      await pushAll(cfg, retry, true);
     }
   }
 
@@ -283,14 +350,14 @@ function createSyncEngine({ apiBase, storage, fetchImpl, adapter, requestTimeout
   function applyPage(cfg, res) {
     cfg.role = res.role;
     const snapshot = adapter.snapshot();
-    // A key whose local value differs from `base` is an unsent local edit
-    // (a failed or unresolved push). It must stay untouched here, revision
-    // included: its stale baseRev is exactly what lets the next push notice
-    // that somebody else changed the same day in the meantime.
+    // An unsent local edit (see isUnsent: a failed, unresolved or unanswered
+    // push) must stay untouched here, revision included: its stale baseRev
+    // is exactly what lets the next push notice that somebody else changed
+    // the same day in the meantime.
     // A local value the server refused can never be sent: the server's
     // version replaces it rather than staying held back behind it.
     const refused = (item) => isRefused(cfg, snapshot, item.key);
-    const settled = res.items.filter((item) => refused(item) || sameValue(snapshot[item.key], cfg.base[item.key]));
+    const settled = res.items.filter((item) => refused(item) || !isUnsent(cfg, snapshot, item.key));
     const fresh = settled.filter((item) => refused(item) || !sameValue(item.value, cfg.base[item.key]));
     if (fresh.length && adapter.apply(fresh, { replace: false }) === false) return null;
     for (const item of settled) recordApplied(cfg, item, item.rev);
@@ -587,7 +654,7 @@ function parseLinkHash(hash) {
   return { key, readKey };
 }
 
-return { createSyncEngine, buildLink, parseLinkHash, stableStringify, DEFAULT_API_BASE };
+return { createSyncEngine, buildLink, parseLinkHash, stableStringify, sameValue, DEFAULT_API_BASE };
 })();
 
 if (typeof module !== "undefined") module.exports = KKSync;

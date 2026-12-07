@@ -12,8 +12,10 @@ const fc = require("fast-check");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { ROOT, loadAppScripts } = require("../support/app-source");
+const { assertProperty: runProperty } = require("../support/property");
 
 const NUM_RUNS = 500;
+const assertProperty = (property) => runProperty(property, NUM_RUNS);
 
 let server;
 test.beforeAll(async () => {
@@ -22,13 +24,6 @@ test.beforeAll(async () => {
 
 function loadApp() {
   return loadAppScripts(["app-model.js", "app-storage.js", "app-sync.js"]);
-}
-
-// The seed goes into the report, so a failure seen once can be replayed.
-function assertProperty(property) {
-  const seed = process.env.FC_SEED ? Number(process.env.FC_SEED) : Date.now() ^ (Math.random() * 2 ** 31);
-  test.info().annotations.push({ type: "fast-check seed", description: String(seed) });
-  fc.assert(property, { numRuns: NUM_RUNS, seed });
 }
 
 // Values made in the vm realm, compared as plain data.

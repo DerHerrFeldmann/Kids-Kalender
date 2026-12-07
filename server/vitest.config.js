@@ -26,6 +26,9 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             VAPID_PRIVATE_KEY: vapid.privateKey,
             VAPID_PUBLIC_KEY: vapid.publicKey,
+            // Replay/tuning of the fast-check properties (test/properties.test.js).
+            FC_SEED: process.env.FC_SEED ?? "",
+            FC_RUNS: process.env.FC_RUNS ?? "",
           },
         },
       }),
