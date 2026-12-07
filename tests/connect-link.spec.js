@@ -376,6 +376,32 @@ test.describe("Mit Einladungslink verbinden", () => {
     await context.close();
   });
 
+  test("in all 14 languages, at 320 and 390px, the nav bar's title never runs under Abbrechen or Verbinden", async ({ browser }) => {
+    const LANGS = ["en", "de", "es", "fr", "it", "pt", "ru", "tr", "id", "ko", "ja", "zh-Hans", "hi", "ar"];
+    const overlaps = [];
+    const context = await browser.newContext({ viewport: { width: 320, height: 700 }, serviceWorkers: "block", reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.goto("/index.html");
+    await page.waitForSelector("#dayGrid .day-cell");
+    await page.evaluate(() => document.getElementById("connectDialog").showModal());
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 700 });
+      for (const lang of LANGS) {
+        await page.evaluate((l) => I18n.setLanguage(l), lang);
+        await page.waitForFunction((l) => document.documentElement.lang === l, lang);
+        const r = await page.evaluate(() => {
+          const box = (id) => document.getElementById(id).getBoundingClientRect();
+          const [c, t, s] = ["connectCancelBtn", "connectDialogTitle", "connectSubmitBtn"].map(box);
+          const apart = (a, b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5;
+          return { cancel: apart(c, t), submit: apart(s, t), buttons: apart(c, s) };
+        });
+        if (!r.cancel || !r.submit || !r.buttons) overlaps.push(`${lang}@${width} ${JSON.stringify(r)}`);
+      }
+    }
+    expect(overlaps).toEqual([]);
+    await context.close();
+  });
+
   test("Arabic: the sheet mirrors, the field stays left-to-right", async ({ browser }) => {
     const { context, page } = await newDevice(browser, { lang: "ar" });
     await page.click("#settingsBtn");

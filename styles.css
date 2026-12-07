@@ -1621,6 +1621,19 @@ dialog::backdrop {
   overflow-wrap: break-word;
 }
 
+/* Its title is long next to two text buttons ("Abbrechen", "Verbinden"):
+   the buttons keep their width and the title takes what is left between
+   them, wrapping if it must, instead of running under them. */
+#connectDialog .sheet-nav {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: var(--space-1);
+}
+
+#connectDialog .sheet-nav h2 {
+  text-align: center;
+  line-height: 1.25;
+}
+
 /* Mit Einladungslink verbinden: a compact multi-line field (a link wraps)
    that stays left-to-right in every language, "Einfügen" under it.
    (The rest of its look is shared with the note field, see above.) */
